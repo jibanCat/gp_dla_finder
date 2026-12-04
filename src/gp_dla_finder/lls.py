@@ -20,8 +20,8 @@ def lyman_continuum_cross_section(wavelengths: np.ndarray, z_abs: float) -> np.n
     -----
     Let :math:`x=\lambda_{\rm obs}/[(1+z_{\rm abs})\lambda_0]` and
     :math:`k=\sqrt{1/x-1}`. In the nonrelativistic electric-dipole model
-    the transition from the bound 1s state to the Coulomb continuum p state
-    gives the Stobbe cross section for :math:`0<x<1`,
+    with a fixed proton, the bound 1s to continuum p transition gives the
+    Stobbe cross section for :math:`0<x<1`,
 
     .. math::
 

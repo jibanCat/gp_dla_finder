@@ -23,7 +23,7 @@ figure shows the continuum term alone before instrumental smoothing.
    the outgoing electron has kinetic energy $E=h\nu-I$. In atomic units
    ($I=1/2$ hartree) its momentum is $k=\sqrt{E/I}=\sqrt{1/x-1}$.
 2. **The dipole matrix element sets the strength.** In the nonrelativistic
-   Coulomb problem the bound radial state is $u_{1s}=2r e^{-r}$ with $r$ in
+   fixed-nucleus Coulomb problem the bound radial state is $u_{1s}=2r e^{-r}$ with $r$ in
    Bohr radii. Electric dipole absorption from $1s$ selects an outgoing
    $p$ wave. Its energy-normalized radial solution is
    $u_{E1}=\sqrt{2/(\pi k)}F_1(-1/k,kr)$, where $F_1$ is the regular Coulomb
@@ -62,7 +62,8 @@ $$
 
 This is an analytic evaluation of a specified transition matrix element for
 an isolated hydrogen atom in the nonrelativistic electric-dipole model.
-The profile adopts the historical vacuum edge of 911.7641 Å. The 2022 CODATA
+The implementation sets the edge separately to the upstream vacuum wavelength
+of 911.7641 Å and uses the Bohr radius for its area scale. The 2022 CODATA
 fine-structure constant and Bohr radius give $\sigma_0=6.3043181\times10^{-18}$
 cm². Nahar Eq. (28) gives the shape and the rounded numerical threshold,
 but its printed prefactor $2^8$ gives half that threshold. Kotelnikov and
