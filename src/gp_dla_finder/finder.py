@@ -74,6 +74,7 @@ from .gp.evidence import (
     one_absorber_log_evidence,
 )
 from .gp.spectrum import InsufficientData, PreparedSpectrum, Spectrum, prepare_spectrum
+from .lls import HI_THRESHOLD_CM2, LLS_EDGE_ANGSTROM, LLS_PROFILE
 from .mean_flux import MeanFluxFit, fit_tau_0
 from .model import GPModel, load_model
 from .multi import (
@@ -128,6 +129,8 @@ class AbsorberCandidate:
     #: Uncertainties, if a validated estimator ever supplies them. NaN for now.
     z_abs_err: float = float("nan")
     log_nhi_err: float = float("nan")
+    #: Geometry of usable likelihood pixels around the best M1 Lyman edge.
+    lls_edge_coverage: str | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +218,8 @@ class Result:
     quality_fraction: float = float("nan")
 
     provenance: Mapping[str, object] = field(default_factory=dict)
+    #: Number of evaluated M1 redshifts whose edge has usable pixels on both sides.
+    n_lls_edges_bracketed: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "absorber_candidates", tuple(self.absorber_candidates))
@@ -505,7 +510,20 @@ class Finder:
         mean_flux: MeanFluxFit | None = None,
     ) -> dict[str, object]:
         backend = dict(backend_provenance(self.config.voigt_backend))
+        features = ["multi_absorber"] if self.config.experimental_multi_absorber else []
+        continuum = {}
+        if self.config.include_lyman_limit:
+            features.append(LLS_PROFILE)
+            continuum = {
+                "lyman_continuum": LLS_PROFILE,
+                "lls_edge_angstrom": LLS_EDGE_ANGSTROM,
+                "lls_threshold_cm2": HI_THRESHOLD_CM2,
+                "num_lines": self.config.num_lines,
+                "min_lambda": self.config.min_lambda,
+                "max_lambda": self.config.max_lambda,
+            }
         return {
+            **continuum,
             "gpdlf_version": __version__,
             "preset": self.config.preset,
             "base_preset": self.config.base_preset,
@@ -531,9 +549,7 @@ class Finder:
             "quality_policy": self.config.quality_policy or "",
             "seed": self.config.seed,
             "rng_algorithm": RNG_ALGORITHM,
-            "experimental": (
-                "multi_absorber" if self.config.experimental_multi_absorber else ""
-            ),
+            "experimental": ",".join(features),
             **{f"backend_{k}": v for k, v in backend.items()},
             **dict(self.config.compatibility_profile.provenance()),
             # The mean-flux fit is per spectrum, so its record belongs on the
@@ -686,15 +702,29 @@ class Finder:
         # this is populated whenever anything was evaluated, however low the
         # posterior. See AbsorberCandidate.
         candidates: list[AbsorberCandidate] = []
+        n_lls_edges_bracketed = None
         finite = np.isfinite(samples)
         if np.any(finite):
             z_min, z_max = absorber_search_window(prepared, config)
             z_samples = grid.sample_redshifts(z_min, z_max)
             best = int(np.nanargmax(np.where(finite, samples, -np.inf)))
+            coverage = None
+            if config.include_lyman_limit:
+                edges = LLS_EDGE_ANGSTROM * (1.0 + z_samples[:n_evaluated])
+                first, last = prepared.wavelength[[0, -1]]
+                bracketed = (first <= edges) & (edges < last)
+                n_lls_edges_bracketed = int(np.count_nonzero(bracketed))
+                if bracketed[best]:
+                    coverage = "both_sides"
+                elif edges[best] < first:
+                    coverage = "red_only"
+                else:
+                    coverage = "blue_only"
             candidates.append(
                 AbsorberCandidate(
                     grid_z_abs=float(z_samples[best]),
                     grid_log_nhi=float(np.log10(grid.nhi_samples[best])),
+                    lls_edge_coverage=coverage,
                 )
             )
 
@@ -756,6 +786,7 @@ class Finder:
             n_usable_pixels=prepared.n_pixels,
             quality_fraction=quality_fraction,
             provenance=self._provenance(mode, n_evaluated, mean_flux=mean_flux),
+            n_lls_edges_bracketed=n_lls_edges_bracketed,
         )
 
 

@@ -238,8 +238,12 @@ class Config:
     #: canonical ``desi_y3`` and must not claim that name, but it did not come
     #: from nowhere either.
     base_preset: str = ""
+    #: Include the hydrogen ground-state continuum in a single-absorber fit.
+    include_lyman_limit: bool = False
 
     def __post_init__(self) -> None:
+        if self.include_lyman_limit and self.max_absorbers != 1:
+            raise ValueError("include_lyman_limit requires max_absorbers=1")
         if self.preset is _UNSET:
             raise ValueError(
                 "Config requires an explicit preset. Use a named preset, e.g.\n"
@@ -411,11 +415,16 @@ class Config:
         The complete answer to "what exactly produced this result", as opposed
         to the preset name, which is only a label.
         """
-        return {
+        values = {
             field.name: _normalize(getattr(self, field.name))
             for field in sorted(fields(self), key=lambda f: f.name)
             if field.name not in self.INERT_FIELDS
         }
+        # The absent continuum is the v0.1.0 model. Preserve its recorded
+        # numerical identity for callers comparing old and new catalogues.
+        if not self.include_lyman_limit:
+            del values["include_lyman_limit"]
+        return values
 
     @property
     def digest(self) -> str:
