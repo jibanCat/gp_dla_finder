@@ -6,13 +6,13 @@ method. This page shows what it computes and how large the differences were in
 our constructed test set.
 
 :::{important}
-**FILTER is opt-in.** For v0.1, the production presets use the full configured
+**FILTER is opt-in.** This package’s DESI presets use the full configured
 QMC grid. You have to request FILTER explicitly, and its output remains labeled
 `filter` in the `Result`, each catalog row, and the run record.
 
 ```python
-Config.desi_y3()  # full grid (default)
-Config.desi_y3(filter_low_likelihood=True)  # opt-in screening
+Config.desi_y3(max_absorbers=1)  # full grid (default)
+Config.desi_y3(max_absorbers=1, filter_low_likelihood=True)  # opt-in screening
 ```
 :::
 
@@ -28,8 +28,8 @@ reference. It is already slow on a laptop, and the result still changes between
 
 ## What FILTER computes
 
-For the **one-absorber** evidence, FILTER is not an adaptive approximation. We
-verified it bitwise against the reference implementation's `FILTER=1` path. The
+For the **one-absorber** evidence, FILTER uses a fixed prefix. With the Lyman
+continuum disabled, its evidence matches the reference `FILTER=1` result bitwise. The
 region-of-interest refinement does not contribute at $k = 1$; the calculation
 uses the same quasi-Monte-Carlo estimator restricted to the first
 `max(num_samples // 20, 5000)` grid points.

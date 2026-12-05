@@ -148,9 +148,8 @@ class Config:
     #: Evaluate the one-absorber evidence on a truncated prefix of the sample
     #: grid instead of the whole configured grid.
     #:
-    #: **Off by default for v0.1.** The full-grid path is the
-    #: conservative one and is what a production preset selects; FILTER is a
-    #: screening approximation that a caller must ask for by name. It changed
+    #: The package presets use the full grid by default. FILTER is an
+    #: optional screening approximation. It changed
     #: classification in 3 of 15 constructed cases against the adopted 100k
     #: full-grid reference, so it is not interchangeable with the full-grid
     #: evidence. See ``docs/filter.md``.
@@ -215,9 +214,8 @@ class Config:
     #: Name recording what this configuration reproduces.
     #:
     #: There is no default. Constructing a ``Config`` without naming a preset
-    #: raises, so no workflow can silently inherit the DESI production operating
-    #: point. Use :meth:`desi_y3`, or pass ``preset="custom"``
-    #: to state deliberately that this configuration reproduces nothing standard.
+    #: raises, so each workflow records the preset it started from.
+    #: Use :meth:`desi_y3` or pass ``preset="custom"`` for a custom configuration.
     preset: str = _UNSET
     #: Opt in to the EXPERIMENTAL two-absorber path.
     #:
@@ -238,13 +236,16 @@ class Config:
     #: canonical ``desi_y3`` and must not claim that name, but it did not come
     #: from nowhere either.
     base_preset: str = ""
+    #: Include the hydrogen ground-state continuum in a single-absorber fit.
+    include_lyman_limit: bool = False
 
     def __post_init__(self) -> None:
+        if self.include_lyman_limit and self.max_absorbers != 1:
+            raise ValueError("include_lyman_limit requires max_absorbers=1")
         if self.preset is _UNSET:
             raise ValueError(
                 "Config requires an explicit preset. Use a named preset, e.g.\n"
-                "    Config.desi_y3()                       # deployed DESI Y3 "
-                "operating point\n"
+                "    Config.desi_y3()                       # DESI full-grid preset\n"
                 "    Config.desi_y3().replace(num_samples=10_000)\n"
                 "or pass preset='custom' to declare a non-standard configuration."
             )
@@ -315,7 +316,7 @@ class Config:
         """How the one-absorber evidence integral is evaluated.
 
         ``"exact"`` evaluates the **whole configured sample grid** and is the
-        v0.1 default for every production preset.
+        default for the package presets.
 
         The name ``"exact"`` is an API compatibility label, not a mathematical
         claim. It means "the package's full configured QMC-grid estimator" -- not
@@ -324,7 +325,7 @@ class Config:
         is unquantified (see ``docs/filter.md``).
 
         ``"filter"`` evaluates only a prefix of that grid and is a **screening
-        approximation**. It must be requested explicitly; no production preset
+        approximation**. It must be requested explicitly; no full-grid preset
         selects it. The chosen mode is a scientific choice, not an optimisation
         detail, so it travels in result provenance and labels every value it
         produces.
@@ -411,11 +412,16 @@ class Config:
         The complete answer to "what exactly produced this result", as opposed
         to the preset name, which is only a label.
         """
-        return {
+        values = {
             field.name: _normalize(getattr(self, field.name))
             for field in sorted(fields(self), key=lambda f: f.name)
             if field.name not in self.INERT_FIELDS
         }
+        # The absent continuum is the v0.1.0 model. Preserve its recorded
+        # numerical identity for callers comparing old and new catalogues.
+        if not self.include_lyman_limit:
+            del values["include_lyman_limit"]
+        return values
 
     @property
     def digest(self) -> str:
@@ -489,7 +495,8 @@ class Config:
         consequential = {
             key: value
             for key, value in overrides.items()
-            if key not in cls.INERT_FIELDS and defaults.get(key, _UNSET) != value
+            if key not in cls.INERT_FIELDS
+            and defaults.get(key, getattr(cls, key, _UNSET)) != value
         }
         effective = f"{name}+modified" if consequential else name
         return cls(
@@ -503,17 +510,15 @@ class Config:
 
     @classmethod
     def desi_y3(cls, **overrides) -> Config:
-        """The deployed DESI Y3 production operating point.
+        """Full-grid preset with the DESI Y3 model and column-density prior.
 
-        This is the configuration behind the production catalogs: a two-way
-        model comparison (null versus k absorbers, no separate sub-DLA channel),
-        a column-density prior spanning [17.2, 22.5], and the full configured
-        evidence grid.
+        Uses a common H I family over log column densities [17.2, 22.5].
+        The LOA V1 production launcher uses adaptive FILTER with up to four
+        absorbers and baseline early stopping.
         """
         defaults = {
             "quality_policy": "desi-y3-reference",
-            # Stated, not inherited: a production preset must never pick up
-            # a screening approximation from a field default.
+            # Keep the full-grid behavior explicit for this named preset.
             "filter_low_likelihood": False,
         }
         return cls._from_preset("desi_y3", defaults, overrides)
@@ -533,8 +538,7 @@ class Config:
         """
         defaults = {
             "quality_policy": "desi-y3-reference",
-            # Stated, not inherited: a production preset must never pick up
-            # a screening approximation from a field default.
+            # Keep the full-grid behavior explicit for this named preset.
             "filter_low_likelihood": False,
             "num_samples": 100_000,
             "sample_grid": "pw14_172_225_100000",
@@ -550,8 +554,7 @@ class Config:
         """
         defaults = {
             "quality_policy": "desi-y3-reference",
-            # Stated, not inherited: a production preset must never pick up
-            # a screening approximation from a field default.
+            # Keep the full-grid behavior explicit for this named preset.
             "filter_low_likelihood": False,
             "num_samples": 10_000,
             "sample_grid": "pw14_172_225_10000",

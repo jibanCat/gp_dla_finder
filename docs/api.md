@@ -28,6 +28,9 @@ searches above two absorbers are not implemented.
 .. automodule:: gp_dla_finder.voigt
    :members: voigt_absorption, lsf_kernel, gaussian_lsf_kernel,
              available_backends, backend_provenance, backend_rejections
+
+.. automodule:: gp_dla_finder.lls
+   :members: lyman_continuum_cross_section
 ```
 
 ## Spectra and evidence

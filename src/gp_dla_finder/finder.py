@@ -48,6 +48,7 @@ They are not replaced with values that could be read as measurements.
 
 from __future__ import annotations
 
+import hashlib
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -74,6 +75,7 @@ from .gp.evidence import (
     one_absorber_log_evidence,
 )
 from .gp.spectrum import InsufficientData, PreparedSpectrum, Spectrum, prepare_spectrum
+from .lls import HI_THRESHOLD_CM2, LLS_EDGE_ANGSTROM, LLS_PROFILE
 from .mean_flux import MeanFluxFit, fit_tau_0
 from .model import GPModel, load_model
 from .multi import (
@@ -84,7 +86,7 @@ from .multi import (
 )
 from .performance import warn_once_about_blas_threads
 from .prior import AbsorberPrior, load_prior
-from .samples import AbsorberSampleGrid, load_sample_grid
+from .samples import AbsorberSampleGrid, canonical_array_digest, load_sample_grid
 from .voigt import backend_provenance
 
 __all__ = [
@@ -97,6 +99,12 @@ __all__ = [
     "results_to_catalogue",
     "screening_score",
 ]
+
+
+def _input_digest(*arrays) -> str:
+    """Combine fixed-length digests in field order for refinement matching."""
+    digests = "".join(canonical_array_digest(array) for array in arrays)
+    return hashlib.sha256(digests.encode("ascii")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -128,6 +136,8 @@ class AbsorberCandidate:
     #: Uncertainties, if a validated estimator ever supplies them. NaN for now.
     z_abs_err: float = float("nan")
     log_nhi_err: float = float("nan")
+    #: Geometry of usable likelihood pixels around the best M1 Lyman edge.
+    lls_edge_coverage: str | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +225,10 @@ class Result:
     quality_fraction: float = float("nan")
 
     provenance: Mapping[str, object] = field(default_factory=dict)
+    #: Number of evaluated M1 redshifts whose edge has usable pixels on both sides.
+    n_lls_edges_bracketed: int | None = None
+    #: False for an evidence-only refinement with no full-grid candidate information.
+    candidate_diagnostics_available: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "absorber_candidates", tuple(self.absorber_candidates))
@@ -240,42 +254,97 @@ class Result:
     def refined(
         self,
         *,
-        log_evidence_null: float,
-        log_evidence_absorber: float,
-        p_absorber: float,
-        p_null: float,
-        logp_absorber: float,
-        logp_null: float,
-        n_evaluated: int,
+        full_result: Result | None = None,
+        log_evidence_null: float | None = None,
+        log_evidence_absorber: float | None = None,
+        p_absorber: float | None = None,
+        p_null: float | None = None,
+        logp_absorber: float | None = None,
+        logp_null: float | None = None,
+        n_evaluated: int | None = None,
         provenance: Mapping[str, object] | None = None,
     ) -> Result:
-        """A copy with full-grid evidences replacing the screened ones.
+        """Attach an exact fit to its FILTER record for the same target and model.
 
-        The forward-compatibility path for the two-stage workflow: screen with
-        FILTER, then re-run candidates near a decision boundary on the full grid.
-        The screening fields are carried through **unchanged**, so the product
-        records both what screening said and what refinement concluded.
-
-        Nothing calls this yet -- the refinement stage is not implemented. It
-        exists so the representation is testable now rather than discovered to be
-        lossy later.
+        A complete Finder result supplies full-grid candidates, edge counts,
+        posterior fields and provenance. The legacy scalar form records only
+        final evidence and probabilities; its full-grid diagnostics are unknown.
         """
+        scalars = (
+            log_evidence_null,
+            log_evidence_absorber,
+            p_absorber,
+            p_null,
+            logp_absorber,
+            logp_null,
+            n_evaluated,
+        )
+        if not self.completed or self.evidence_mode != "filter":
+            raise ValueError("refinement requires a completed FILTER result")
+        if full_result is not None:
+            if any(v is not None for v in scalars) or provenance is not None:
+                raise ValueError(
+                    "supply either full_result or the scalar refinement fields"
+                )
+            if (
+                not full_result.completed
+                or full_result.evidence_mode != "exact"
+                or not full_result.candidate_diagnostics_available
+            ):
+                raise ValueError("full_result must be a completed exact Finder result")
+            if (self.targetid, self.z_qso) != (full_result.targetid, full_result.z_qso):
+                raise ValueError(
+                    "the screened and full results have different sightlines"
+                )
+            for key in (
+                "model",
+                "prior",
+                "sample_grid",
+                "refinement_config_digest",
+                "asset_digest",
+                "spectrum_digest",
+            ):
+                value = self.provenance.get(key)
+                if not value or value != full_result.provenance.get(key):
+                    raise ValueError(f"screened and full results disagree on {key}")
+            return replace(
+                full_result,
+                screening_score=self.screening_score,
+                screening_n_evaluated=self.screening_n_evaluated,
+                screening_log_evidence_null=self.screening_log_evidence_null,
+                screening_log_evidence_absorber=self.screening_log_evidence_absorber,
+            )
+        if any(v is None for v in scalars):
+            raise TypeError(
+                "scalar refinement requires all seven evidence and count fields"
+            )
+        final_provenance = dict(
+            provenance if provenance is not None else self.provenance
+        )
+        if provenance is None:
+            # A list of final scalar values cannot identify the final run.
+            # Keep the screening identity separately for evidence-only records.
+            final_provenance["screening_config_digest"] = final_provenance.pop(
+                "config_digest", ""
+            )
+            final_provenance.pop("preset", None)
+        final_provenance.update(evidence_mode="exact", n_evaluated=n_evaluated)
         return replace(
             self,
             log_evidence_null=log_evidence_null,
             log_evidence_absorber=log_evidence_absorber,
             p_absorber=p_absorber,
             p_null=p_null,
-            # Carried forward, not recomputed: it records what the ORIGINAL
-            # stage said, which is the whole reason it exists.
-            legacy_two_model_p_absorber=self.legacy_two_model_p_absorber,
             logp_absorber=logp_absorber,
             logp_null=logp_null,
+            legacy_two_model_p_absorber=p_absorber,
             evidence_mode="exact",
             n_evaluated=n_evaluated,
-            provenance=dict(provenance)
-            if provenance is not None
-            else dict(self.provenance),
+            provenance=final_provenance,
+            ladder=None,
+            absorber_candidates=(),
+            n_lls_edges_bracketed=None,
+            candidate_diagnostics_available=False,
         )
 
     def detected(self, threshold: float) -> bool:
@@ -344,6 +413,27 @@ class Finder:
         self._check_multi_absorber_support(self.config)
         self._check_grid_matches_config(self.config, self.grid)
         self._warn_about_threads = warn_about_threads
+
+    def _asset_digest(self) -> str:
+        """Identify the GP, sampling grid and prior by their numerical inputs."""
+        return _input_digest(
+            self.model.rest_wavelengths,
+            self.model.mu,
+            self.model.M,
+            self.model.log_omega,
+            [
+                self.model.log_c_0,
+                self.model.log_tau_0,
+                self.model.log_beta,
+                self.model.normalization_min_lambda,
+                self.model.normalization_max_lambda,
+            ],
+            self.grid.offset_samples,
+            self.grid.log_nhi_samples,
+            self.grid.nhi_samples,
+            self.prior.z_qsos,
+            self.prior.cumulative_absorbers,
+        )
 
     @staticmethod
     def _check_grid_matches_config(config: Config, grid: AbsorberSampleGrid) -> None:
@@ -504,8 +594,28 @@ class Finder:
         *,
         mean_flux: MeanFluxFit | None = None,
     ) -> dict[str, object]:
+        # FILTER controls can differ between the two runs without changing
+        # the physical model or prior grid shared by screening and refinement.
+        comparison_config = self.config.replace(
+            filter_low_likelihood=False,
+            filter_n_initial_floor=Config.filter_n_initial_floor,
+            filter_empty_mask_fallthrough=Config.filter_empty_mask_fallthrough,
+        )
         backend = dict(backend_provenance(self.config.voigt_backend))
+        features = ["multi_absorber"] if self.config.experimental_multi_absorber else []
+        continuum = {}
+        if self.config.include_lyman_limit:
+            features.append(LLS_PROFILE)
+            continuum = {
+                "lyman_continuum": LLS_PROFILE,
+                "lls_edge_angstrom": LLS_EDGE_ANGSTROM,
+                "lls_threshold_cm2": HI_THRESHOLD_CM2,
+                "num_lines": self.config.num_lines,
+                "min_lambda": self.config.min_lambda,
+                "max_lambda": self.config.max_lambda,
+            }
         return {
+            **continuum,
             "gpdlf_version": __version__,
             "preset": self.config.preset,
             "base_preset": self.config.base_preset,
@@ -514,6 +624,8 @@ class Finder:
             # results were computed the same way. A field added to Config
             # joins it automatically.
             "config_digest": self.config.digest,
+            "refinement_config_digest": comparison_config.digest,
+            "asset_digest": self._asset_digest(),
             "evidence_mode": evidence_mode,
             "num_samples": self.config.num_samples,
             "n_evaluated": n_evaluated,
@@ -531,9 +643,7 @@ class Finder:
             "quality_policy": self.config.quality_policy or "",
             "seed": self.config.seed,
             "rng_algorithm": RNG_ALGORITHM,
-            "experimental": (
-                "multi_absorber" if self.config.experimental_multi_absorber else ""
-            ),
+            "experimental": ",".join(features),
             **{f"backend_{k}": v for k, v in backend.items()},
             **dict(self.config.compatibility_profile.provenance()),
             # The mean-flux fit is per spectrum, so its record belongs on the
@@ -591,7 +701,10 @@ class Finder:
             )
 
         try:
-            return self._score(prepared, targetid, quality_fraction)
+            spectrum_digest = _input_digest(
+                spectrum.wavelength, spectrum.flux, spectrum.ivar, spectrum.mask
+            )
+            return self._score(prepared, targetid, quality_fraction, spectrum_digest)
         except (NumericalError, SpectrumError, np.linalg.LinAlgError) as exc:
             return self._failed(
                 targetid,
@@ -603,7 +716,11 @@ class Finder:
             )
 
     def _score(
-        self, prepared: PreparedSpectrum, targetid: int, quality_fraction: float
+        self,
+        prepared: PreparedSpectrum,
+        targetid: int,
+        quality_fraction: float,
+        spectrum_digest: str,
     ) -> Result:
         config, grid = self.config, self.grid
 
@@ -686,15 +803,29 @@ class Finder:
         # this is populated whenever anything was evaluated, however low the
         # posterior. See AbsorberCandidate.
         candidates: list[AbsorberCandidate] = []
+        n_lls_edges_bracketed = None
         finite = np.isfinite(samples)
         if np.any(finite):
             z_min, z_max = absorber_search_window(prepared, config)
             z_samples = grid.sample_redshifts(z_min, z_max)
             best = int(np.nanargmax(np.where(finite, samples, -np.inf)))
+            coverage = None
+            if config.include_lyman_limit:
+                edges = LLS_EDGE_ANGSTROM * (1.0 + z_samples[:n_evaluated])
+                first, last = prepared.wavelength[[0, -1]]
+                bracketed = (first <= edges) & (edges < last)
+                n_lls_edges_bracketed = int(np.count_nonzero(bracketed))
+                if bracketed[best]:
+                    coverage = "both_sides"
+                elif edges[best] < first:
+                    coverage = "red_only"
+                else:
+                    coverage = "blue_only"
             candidates.append(
                 AbsorberCandidate(
                     grid_z_abs=float(z_samples[best]),
                     grid_log_nhi=float(np.log10(grid.nhi_samples[best])),
+                    lls_edge_coverage=coverage,
                 )
             )
 
@@ -755,7 +886,11 @@ class Finder:
             n_evaluated=n_evaluated,
             n_usable_pixels=prepared.n_pixels,
             quality_fraction=quality_fraction,
-            provenance=self._provenance(mode, n_evaluated, mean_flux=mean_flux),
+            provenance={
+                **self._provenance(mode, n_evaluated, mean_flux=mean_flux),
+                "spectrum_digest": spectrum_digest,
+            },
+            n_lls_edges_bracketed=n_lls_edges_bracketed,
         )
 
 
@@ -891,6 +1026,13 @@ def results_to_catalogue(
     models: list[ModelRow] = []
 
     for result in results:
+        if (
+            result.detected(detection_threshold)
+            and not result.candidate_diagnostics_available
+        ):
+            raise ValueError(
+                "a detected refinement needs full-grid candidate diagnostics for export"
+            )
         detected = result.detected(detection_threshold) and bool(
             result.absorber_candidates
         )

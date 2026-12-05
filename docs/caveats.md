@@ -24,7 +24,7 @@ You need to choose a named preset; a bare `Config()` raises. This way, the
 numerical operating point is always visible.
 
 ```python
-Config.desi_y3()  # the deployed operating point
+Config.desi_y3()  # the package’s full-grid DESI preset
 Config.desi_y3_fast()  # 10,000 samples, for exploration
 Config(preset="custom")  # explicitly non-standard
 ```
@@ -64,15 +64,16 @@ choice.
 
 ## What we have checked so far
 
-For generated spectra, the null and one-absorber log evidences reproduce the
-pinned reference implementation bitwise under both named kernels. The
-comparison includes every per-sample likelihood, and FILTER reproduces the
+With the Lyman continuum disabled, the null and one-absorber log evidences
+match the pinned reference bitwise on generated spectra under both named
+kernels. The comparison includes every per-sample likelihood, and FILTER reproduces the
 reference `FILTER=1` one-absorber result. The per-spectrum mean-flux scan also
 agrees bitwise with a live reference run on the three generated spectra we
 tested.
 
-These are fidelity checks, not independent science validation. They do not
-reproduce a published catalogue, and we have not confirmed that the packaged
-grids are identical to the deployed production arrays. Multiple-absorber
-inference, population statistics, and performance on a representative set of
-real survey spectra still need broader validation.
+The separate DESI compatibility comparison tests the evidence ladder, early
+stopping and catalogue rows on shared inputs. Whether the packaged sample
+values match the arrays in the historical NERSC MAT files bit for bit is an
+open provenance question.
+Published-catalogue recovery and population performance require representative
+survey data. [DESI compatibility PR #3](https://github.com/jibanCat/gp_dla_finder/pull/3)

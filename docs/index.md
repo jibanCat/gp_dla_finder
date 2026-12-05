@@ -75,6 +75,7 @@ performance
 :caption: Science
 
 tutorial
+lls
 customisation
 filter
 caveats

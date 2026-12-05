@@ -67,6 +67,7 @@ import numpy as np
 from scipy.special import wofz
 
 from ._immutable import frozen_array
+from .lls import lyman_continuum_cross_section
 
 __all__ = [
     "BACKEND_AGREEMENT_ATOL",
@@ -876,8 +877,9 @@ def voigt_absorption(
     kernel: str = PRODUCTION_KERNEL,
     broadening: bool = True,
     backend: str = "numpy",
+    include_lyman_limit: bool = False,
 ) -> np.ndarray:
-    """Instrument-convolved Lyman-series absorption profile ``exp(-tau)``.
+    """Lyman-series transmission with optional H I bound-free absorption.
 
     Parameters
     ----------
@@ -897,6 +899,10 @@ def voigt_absorption(
         length.
     backend
         Voigt backend name.
+    include_lyman_limit
+        Multiply the raw line transmission by exp(-N_HI * sigma_bf) before
+        applying the LSF once. See :func:`lyman_continuum_cross_section` for
+        the Stobbe formula, physical assumptions and upstream cubic comparison.
 
     Returns
     -------
@@ -904,11 +910,20 @@ def voigt_absorption(
         ``exp(-tau)`` in [0, 1]; length ``len(wavelengths) - 2 * half_width``
         when broadening, else ``len(wavelengths)``.
     """
-    return get_backend(backend).absorption(
+    if include_lyman_limit and (not np.isfinite(nhi) or nhi < 0):
+        raise ValueError("nhi must be a finite, non-negative column density")
+    line_profile = get_backend(backend).absorption(
         wavelengths,
         nhi=nhi,
         z_dla=z_dla,
         num_lines=num_lines,
         kernel=kernel,
-        broadening=broadening,
+        broadening=broadening and not include_lyman_limit,
     )
+    if not include_lyman_limit:
+        return line_profile
+    sigma = lyman_continuum_cross_section(wavelengths, z_dla)
+    transmission = line_profile * np.exp(-nhi * sigma)
+    if broadening:
+        return np.convolve(transmission, lsf_kernel(kernel), "valid")
+    return transmission

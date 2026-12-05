@@ -30,6 +30,7 @@ from __future__ import annotations
 from importlib import metadata
 
 from .config import Config
+from .lls import lyman_continuum_cross_section
 from .model import GPModel, available_models, load_model, model_provenance
 from .prior import AbsorberPrior, available_priors, load_prior
 from .samples import AbsorberSampleGrid, available_sample_grids, load_sample_grid
@@ -52,6 +53,7 @@ __all__ = [
     "load_model",
     "load_prior",
     "load_sample_grid",
+    "lyman_continuum_cross_section",
     "model_provenance",
     "voigt_absorption",
 ]
