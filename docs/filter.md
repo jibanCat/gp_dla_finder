@@ -104,9 +104,9 @@ use `log Z`.
 **Multiple absorbers were not a special failure mode in this small corpus.** The
 three cases, with two separated, two blended, and strong-plus-weak absorbers,
 showed no classification differences and changed by at most 21 nat. The model
-selection still compares the null model with a one-absorber model. These results
-do not validate multi-absorber inference; {doc}`tutorial` explains that the
-package reports at most one candidate.
+selection in this comparison uses the null and one-absorber models and reports
+at most one candidate per spectrum. The experimental full-grid ladder can fit
+up to four absorbers, as described in {doc}`lls`.
 
 :::{warning}
 If you need model comparison, a column-density distribution fit, an

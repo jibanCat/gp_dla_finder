@@ -3,9 +3,9 @@
 The FITS product follows the DESI catalogue: flat, fixed columns, and one row per
 absorber. We keep that layout because downstream analyses already read it.
 
-The M0/M1/M2 ladder does not fit a flat table. Its length varies with the run,
-and its posteriors are model-level rather than absorber-level. So it travels
-here instead, in JSON:
+The M0 through M4 evidence ladder has one entry for each configured model.
+Its length varies with the run. The JSON product records the model-level
+quantities alongside the individual absorbers:
 
 * every model's log evidence, log prior and posterior;
 * whether each rung was **evaluated at all**, and which was selected;

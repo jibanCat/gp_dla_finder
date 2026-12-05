@@ -96,7 +96,7 @@ REFERENCE_D5B306E6 = CompatibilityProfile(
 #: not match published catalogues bitwise and are not a parity claim.
 CLEAN = CompatibilityProfile(
     name="clean",
-    version="1",
+    version="2",
     summary=(
         "Drops the reference's two floating-point no-ops. Mathematically the "
         "same model; not bitwise comparable with published catalogues."

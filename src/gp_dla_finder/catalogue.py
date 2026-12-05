@@ -517,8 +517,8 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "str",
         None,
         "Comma-separated experimental features that were enabled, or empty. "
-        "'multi_absorber' means the M0/M1/M2 ladder ran: reference-compatible "
-        "on the tested surface, but not a validated close-pair method.",
+        "'multi_absorber' enables the full-grid ladder up to GPDLF_MAX_DLAS. "
+        "'joint_lsf' broadens the product of intrinsic absorber transmissions.",
     ),
     Column(
         "GPDLF_SEED",

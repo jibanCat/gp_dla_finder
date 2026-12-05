@@ -64,8 +64,9 @@ of the base M2 proposal density.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -78,6 +79,7 @@ __all__ = [
     "reject_close_pairs",
     "seeded_resampler",
     "two_absorber_log_evidence",
+    "multi_absorber_rungs",
 ]
 
 #: Draw ``size`` indices from normalised weights ``weights``. The reference's
@@ -154,12 +156,17 @@ def reject_close_pairs(redshifts: np.ndarray, min_separation: float) -> np.ndarr
 
 
 def combine_log_evidences(
-    sample_log_likelihoods: np.ndarray, n_samples: int, n_absorbers: int
+    sample_log_likelihoods: np.ndarray,
+    n_samples: int,
+    n_absorbers: int,
+    *,
+    log_norm_round_trip: bool = True,
 ) -> float:
     """The k-absorber log evidence from its per-sample log likelihoods.
 
     ``sample_log_likelihoods`` already carries the reference's ``-log N``
-    per-sample shift and has NaN where a sample was rejected.
+    per-sample shift in the reference profile and has NaN for rejected tuples.
+    The clean profile omits both the subtraction and its restoration.
 
     The arithmetic is the reference's, including both normalisation terms:
 
@@ -192,7 +199,8 @@ def combine_log_evidences(
     # the 10,000-sample operating point, easily enough to change which model is
     # preferred. It did.
     log_n = float(np.log(n_samples))
-    return peak + float(np.log(mean)) + log_n - log_n * (n_absorbers - 1)
+    restored_shift = log_n if log_norm_round_trip else 0.0
+    return peak + float(np.log(mean)) + restored_shift - log_n * (n_absorbers - 1)
 
 
 @dataclass(frozen=True)
@@ -265,7 +273,10 @@ class ModelLadder:
         means once there is more than one of them. The old two-model number is
         not this quantity when M2 is active.
         """
-        return float(sum(self.model_posteriors[1:]))
+        # A sum of individually rounded probabilities can exceed one by one
+        # ulp. Preserve tiny absorber tails when the null dominates and respect
+        # the probability bound when the null contribution is negligible.
+        return min(1.0, sum(self.model_posteriors[1:]))
 
     @property
     def evaluated(self) -> int:
@@ -326,73 +337,103 @@ def two_absorber_log_evidence(
     *,
     one_absorber_samples: np.ndarray,
     resampler: Resampler,
-) -> tuple[float, np.ndarray]:
-    """The two-absorber log evidence, by one SIR pass over the same grid.
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """M2 evidence, per-sample scores and second-component indices."""
+    evidence, scores, indices = next(
+        multi_absorber_rungs(
+            prepared,
+            assembled,
+            grid,
+            config,
+            one_absorber_samples=one_absorber_samples,
+            resampler=resampler,
+            max_absorbers=2,
+        )
+    )
+    return evidence, scores, indices[1]
 
-    ``one_absorber_samples`` is the per-sample log-likelihood vector the
-    one-absorber evidence already produced. Its exponentiated values are the
-    proposal for where the *second* absorber goes -- which is the whole idea:
-    the two-absorber integral reuses the one-absorber grid rather than forming a
-    two-dimensional one.
 
-    Returns ``(log_evidence, sample_log_likelihoods, partners)``. ``partners``
-    is the resampled second-absorber index for each sample, retained so the best
-    evaluated PAIR can be recovered -- discarding it left the caller able to
-    report only one absorber from a two-absorber model.
+def multi_absorber_rungs(
+    prepared,
+    assembled,
+    grid,
+    config,
+    *,
+    one_absorber_samples: np.ndarray,
+    resampler: Resampler,
+    max_absorbers: int,
+) -> Iterator[tuple[float, np.ndarray, np.ndarray]]:
+    """Yield (log Z_k, sample scores, k-by-N grid indices) for each requested k.
 
-    The evidence is NaN when every sample was rejected or the values
-    underflowed, which is the caller's signal to stop the ladder rather than an
-    error.
+    Each new resampling row is appended at the original sample columns, exactly
+    as in the pinned reference's DLAGP.log_model_evidences. One stream is shared
+    between rungs. An exhausted proposal yields NaN and ends the ladder.
     """
-    from .gp.evidence import _absorber_profile, absorber_search_window
+    from .gp.evidence import absorber_search_window
     from .gp.likelihood import log_mvnpdf_low_rank
+    from .voigt import _compose_transmissions, lsf_kernel, voigt_absorption
 
-    n_samples = grid.num_samples
-    z_min, z_max = absorber_search_window(prepared, config)
-    z_samples = grid.sample_redshifts(z_min, z_max)
-    nhi_samples = grid.nhi_samples
+    n = grid.num_samples
+    zs = grid.sample_redshifts(*absorber_search_window(prepared, config))
+    nhis = grid.nhi_samples
+    wave = (
+        prepared.padded_wavelength if config.broadening else prepared.window_wavelength
+    )
+    joint = config.broadening and config.resolved_multi_absorber_convolution == "joint"
+    kernel = lsf_kernel(config.lsf_kernel) if joint else None
 
-    finite = np.isfinite(one_absorber_samples)
-    if not np.any(finite):
-        return (
-            float("nan"),
-            np.full(n_samples, np.nan),
-            np.zeros(n_samples, dtype=int),
+    # Resampling repeats the strong partners many times. Bound the cache by
+    # profile count so memory stays independent of the science grid size.
+    @lru_cache(maxsize=64)
+    def component(index):
+        return voigt_absorption(
+            wave,
+            nhis[index],
+            zs[index],
+            config.num_lines,
+            kernel=config.lsf_kernel,
+            broadening=config.broadening and not joint,
+            backend=config.voigt_backend,
+            include_lyman_limit=config.include_lyman_limit,
         )
 
-    weights = np.zeros(n_samples)
-    peak = float(np.nanmax(one_absorber_samples))
-    weights[finite] = np.exp(one_absorber_samples[finite] - peak)
-
-    second = resampler(weights, n_samples)
-
-    log_norm = (
-        np.log(n_samples) if config.compatibility_profile.log_norm_round_trip else 0.0
-    )
-
-    sample_log_likelihoods = np.full(n_samples, np.nan)
-    for i in range(n_samples):
-        j = int(second[i])
-        absorption = _absorber_profile(
-            prepared, config, z_samples[i], nhi_samples[i]
-        ) * _absorber_profile(prepared, config, z_samples[j], nhi_samples[j])
-        sample_log_likelihoods[i] = (
-            log_mvnpdf_low_rank(
-                prepared.flux,
-                assembled.mean * absorption,
-                assembled.factor * absorption[:, None],
-                assembled.absorption_variance * absorption**2 + prepared.noise_variance,
+    scores = np.asarray(one_absorber_samples)
+    indices = np.arange(n)[None, :]
+    log_norm = np.log(n) if config.compatibility_profile.log_norm_round_trip else 0.0
+    for count in range(2, max_absorbers + 1):
+        finite = np.isfinite(scores)
+        if not finite.any():
+            yield (
+                float("nan"),
+                np.full(n, np.nan),
+                np.vstack((indices, np.zeros(n, dtype=int))),
             )
-            - log_norm
+            return
+        weights = np.zeros(n)
+        weights[finite] = np.exp(scores[finite] - scores[finite].max())
+        indices = np.vstack((indices, resampler(weights, n)))
+        valid = ~reject_close_pairs(zs[indices], config.min_z_separation)
+        scores = np.full(n, np.nan)
+        for i in np.flatnonzero(valid):
+            profile = _compose_transmissions(
+                (component(j) for j in indices[:, i]), joint_kernel=kernel
+            )[prepared.mask_in_window]
+            scores[i] = (
+                log_mvnpdf_low_rank(
+                    prepared.flux,
+                    assembled.mean * profile,
+                    assembled.factor * profile[:, None],
+                    assembled.absorption_variance * profile**2
+                    + prepared.noise_variance,
+                )
+                - log_norm
+            )
+        evidence = combine_log_evidences(
+            scores,
+            n,
+            count,
+            log_norm_round_trip=config.compatibility_profile.log_norm_round_trip,
         )
-
-    # Reject samples whose two absorbers sit closer than the configured
-    # separation. A rejection, not a penalty -- see reject_close_pairs.
-    pairs = np.vstack([z_samples, z_samples[second]])
-    sample_log_likelihoods[reject_close_pairs(pairs, config.min_z_separation)] = np.nan
-
-    return (
-        combine_log_evidences(sample_log_likelihoods, n_samples, 2),
-        sample_log_likelihoods,
-        second.astype(int),
-    )
+        yield evidence, scores, indices
+        if not np.isfinite(evidence):
+            return

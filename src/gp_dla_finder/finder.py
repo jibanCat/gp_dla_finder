@@ -15,22 +15,15 @@ It covers:
 * full provenance: preset, model, prior, grid, backend, compatibility profile,
   quality policy, evidence mode and the per-spectrum evaluated-sample count.
 
-With ``max_absorbers=2`` and ``experimental_multi_absorber=True``, it also
-computes the two-absorber evidence and returns an M0/M1/M2 ladder with aligned
-priors, posteriors and a selected model. The model is workable in a production
-workflow, while its current statistical estimator remains experimental. It
-reproduces the reference evidences bitwise under a controlled seed, but close
-pairs and low-signal pairs are known weaknesses. An M2 result writes to a
-catalogue as two flat rows sharing a
-``TARGETID``; the ladder itself travels in
-:mod:`gp_dla_finder.io.structured`. See :mod:`gp_dla_finder.multi`.
+With two to four absorbers and ``experimental_multi_absorber=True``, the Finder
+evaluates the full-grid model ladder with aligned priors, posteriors and a
+selected multiplicity. The winning components share a catalogue TARGETID.
+The structured output carries every rung. See :mod:`gp_dla_finder.multi`.
 
 It does **not** yet cover:
 
-* **more than two absorbers.** ``max_absorbers > 2`` is refused rather than
-  truncated, so a configuration cannot claim a multiplicity that was never
-  evaluated;
-* **FILTER together with two absorbers**, refused for the same reason: the
+* **more than four absorbers.** The full-grid ladder supports M0 through M4;
+* **FILTER together with multiple absorbers**, refused for the same reason: the
   hybrid is neither full-grid M2 evidence nor the reference's multi-absorber
   FILTER path;
 * **validated point estimates.** The current redshift and column density come
@@ -81,8 +74,8 @@ from .model import GPModel, load_model
 from .multi import (
     RNG_ALGORITHM,
     ModelLadder,
+    multi_absorber_rungs,
     seeded_resampler,
-    two_absorber_log_evidence,
 )
 from .performance import warn_once_about_blas_threads
 from .prior import AbsorberPrior, load_prior
@@ -136,7 +129,7 @@ class AbsorberCandidate:
     #: Uncertainties, if a validated estimator ever supplies them. NaN for now.
     z_abs_err: float = float("nan")
     log_nhi_err: float = float("nan")
-    #: Geometry of usable likelihood pixels around the best M1 Lyman edge.
+    #: Geometry of usable likelihood pixels around this component’s Lyman edge.
     lls_edge_coverage: str | None = None
 
 
@@ -424,11 +417,8 @@ class Finder:
         grid: AbsorberSampleGrid | None = None,
         warn_about_threads: bool = True,
     ) -> None:
-        # The v0.1 default is the null-versus-one path, which is the part that
-        # is validated. Config.desi_y3() declares max_absorbers=4, which this
-        # package refuses, so defaulting to it made Finder() raise as soon as
-        # the assets loaded. The DESI operating point stays available and
-        # truthful; it just is not the default.
+        # Keep the validated one-absorber default. Named DESI presets declare
+        # a depth of four, which requires explicit multi-absorber opt-in.
         self.config = config if config is not None else Config.desi_y3(max_absorbers=1)
         self.model = model if model is not None else load_model()
         self.prior = prior if prior is not None else load_prior()
@@ -566,27 +556,10 @@ class Finder:
 
     @staticmethod
     def _check_multi_absorber_support(config: Config) -> None:
-        """Refuse configurations whose multiplicity this path cannot deliver.
-
-        Two separate refusals, both about not claiming more than is computed.
-
-        ``max_absorbers > 2``: only M0, M1 and M2 exist here. Running a preset
-        that says four and quietly stopping at two would put "max_absorbers=4"
-        in provenance for a calculation that never went past two.
-
-        ``filter_low_likelihood`` with ``max_absorbers >= 2``: in FILTER mode the
-        one-absorber proposal covers only the evaluated prefix while the
-        two-absorber loop still walks the whole first-absorber grid. That hybrid
-        is neither full-grid M2 evidence nor the reference's multi-absorber
-        FILTER path, and labelling it as either would be wrong.
-        """
-        if config.max_absorbers > 2:
+        """Validate the implemented full-grid multiplicities and experimental opt-in."""
+        if config.max_absorbers > 4:
             raise NotImplementedError(
-                f"max_absorbers={config.max_absorbers} is not implemented: this "
-                "package evaluates M0, M1 and M2 only. Use max_absorbers=2 for "
-                "the bounded multi-absorber path, or max_absorbers=1 for the "
-                "null-versus-one comparison. A preset claiming more would "
-                "record a multiplicity the calculation never reached."
+                f"max_absorbers={config.max_absorbers} exceeds the M0 through M4 ladder"
             )
         if config.max_absorbers >= 2 and config.filter_low_likelihood:
             raise NotImplementedError(
@@ -630,16 +603,23 @@ class Finder:
         backend = dict(backend_provenance(self.config.voigt_backend))
         features = ["multi_absorber"] if self.config.experimental_multi_absorber else []
         continuum = {}
+        if self.config.max_absorbers >= 2 and self.config.broadening:
+            order = self.config.resolved_multi_absorber_convolution
+            continuum["multi_absorber_convolution"] = order
+            if order == "joint":
+                features.append("joint_lsf")
         if self.config.include_lyman_limit:
             features.append(LLS_PROFILE)
-            continuum = {
-                "lyman_continuum": LLS_PROFILE,
-                "lls_edge_angstrom": LLS_EDGE_ANGSTROM,
-                "lls_threshold_cm2": HI_THRESHOLD_CM2,
-                "num_lines": self.config.num_lines,
-                "min_lambda": self.config.min_lambda,
-                "max_lambda": self.config.max_lambda,
-            }
+            continuum.update(
+                {
+                    "lyman_continuum": LLS_PROFILE,
+                    "lls_edge_angstrom": LLS_EDGE_ANGSTROM,
+                    "lls_threshold_cm2": HI_THRESHOLD_CM2,
+                    "num_lines": self.config.num_lines,
+                    "min_lambda": self.config.min_lambda,
+                    "max_lambda": self.config.max_lambda,
+                }
+            )
         return {
             **continuum,
             "gpdlf_version": __version__,
@@ -770,23 +750,8 @@ class Finder:
             prepared, assembled, grid, config, mode=mode, return_samples=True
         )
 
-        # The two-absorber rung, when the configuration asks for it. A fresh
-        # local stream per spectrum: one generator reused across
-        # spectra would make a result depend on how many preceded it.
         ladder: ModelLadder | None = None
-        two_absorber_samples = None
-        partners = None
-        log_z_two = float("nan")
-        if config.max_absorbers >= 2:
-            log_z_two, two_absorber_samples, partners = two_absorber_log_evidence(
-                prepared,
-                assembled,
-                grid,
-                config,
-                one_absorber_samples=samples,
-                resampler=seeded_resampler(config.seed),
-            )
-
+        best_indices = {}
         n_evaluated = (
             coarse_scan_size(config) if mode == "filter" else config.num_samples
         )
@@ -801,19 +766,26 @@ class Finder:
             prepared.z_qso, config.prior_z_qso_increase
         )
         if config.max_absorbers >= 2:
-            # Aligned model priors: P(no absorber), P(exactly 1), P(>= 2). The
-            # top model absorbs the tail, matching the reference convention.
-            absorber_priors = self.prior.log_priors(
-                prepared.z_qso, 2, config.prior_z_qso_increase
+            evidences = [log_z_null, log_z_one] + [float("nan")] * (
+                config.max_absorbers - 1
             )
-            ladder = ModelLadder(
-                (log_z_null, log_z_one, log_z_two),
-                (
-                    log_prior_null,
-                    float(absorber_priors[0]),
-                    float(absorber_priors[1]),
-                ),
+            rungs = multi_absorber_rungs(
+                prepared,
+                assembled,
+                grid,
+                config,
+                one_absorber_samples=samples,
+                resampler=seeded_resampler(config.seed),
+                max_absorbers=config.max_absorbers,
             )
+            for k, (evidence, scores, indices) in enumerate(rungs, start=2):
+                evidences[k] = evidence
+                if np.isfinite(evidence):
+                    best_indices[k] = indices[:, np.nanargmax(scores)].copy()
+            priors = self.prior.log_priors(
+                prepared.z_qso, config.max_absorbers, config.prior_z_qso_increase
+            )
+            ladder = ModelLadder(tuple(evidences), (log_prior_null, *priors))
 
         joint = np.array([log_prior_null + log_z_null, log_prior_one + log_z_one])
         shifted = joint - joint.max()
@@ -835,60 +807,30 @@ class Finder:
             z_min, z_max = absorber_search_window(prepared, config)
             z_samples = grid.sample_redshifts(z_min, z_max)
             best = int(np.nanargmax(np.where(finite, samples, -np.inf)))
-            coverage = None
+            selected = ladder.selected_model if ladder is not None else 1
+            indices = best_indices[selected] if selected >= 2 else [best]
             if config.include_lyman_limit:
-                edges = LLS_EDGE_ANGSTROM * (1.0 + z_samples[:n_evaluated])
+                edges = LLS_EDGE_ANGSTROM * (1.0 + z_samples)
                 first, last = prepared.wavelength[[0, -1]]
                 bracketed = (first <= edges) & (edges < last)
-                n_lls_edges_bracketed = int(np.count_nonzero(bracketed))
-                if bracketed[best]:
-                    coverage = "both_sides"
-                elif edges[best] < first:
-                    coverage = "red_only"
-                else:
-                    coverage = "blue_only"
-            candidates.append(
-                AbsorberCandidate(
-                    grid_z_abs=float(z_samples[best]),
-                    grid_log_nhi=float(np.log10(grid.nhi_samples[best])),
-                    lls_edge_coverage=coverage,
-                )
-            )
-
-        # Recorded now, while this IS the screening stage. A later refinement
-        # replaces the evidence fields; these survive it.
-        screened = mode == "filter"
-
-        # When M2 is the selected model, report BOTH members of the best
-        # evaluated pair. Returning the single best M1 grid point for a result
-        # whose selected model has two absorbers would drop one of them.
-        if (
-            ladder is not None
-            and ladder.selected_model >= 2
-            and two_absorber_samples is not None
-            and partners is not None
-            and np.any(np.isfinite(two_absorber_samples))
-        ):
-            z_min, z_max = absorber_search_window(prepared, config)
-            z_samples = grid.sample_redshifts(z_min, z_max)
-            best_pair = int(
-                np.nanargmax(
-                    np.where(
-                        np.isfinite(two_absorber_samples),
-                        two_absorber_samples,
-                        -np.inf,
+                n_lls_edges_bracketed = int(np.count_nonzero(bracketed[:n_evaluated]))
+            for index in indices:
+                coverage = None
+                if config.include_lyman_limit:
+                    if bracketed[index]:
+                        coverage = "both_sides"
+                    else:
+                        coverage = "red_only" if edges[index] < first else "blue_only"
+                candidates.append(
+                    AbsorberCandidate(
+                        grid_z_abs=float(z_samples[index]),
+                        grid_log_nhi=float(np.log10(grid.nhi_samples[index])),
+                        model=max(1, selected),
+                        lls_edge_coverage=coverage,
                     )
                 )
-            )
-            partner = int(partners[best_pair])
-            candidates = [
-                AbsorberCandidate(
-                    grid_z_abs=float(z_samples[index]),
-                    grid_log_nhi=float(np.log10(grid.nhi_samples[index])),
-                    model=2,
-                )
-                for index in (best_pair, partner)
-            ]
+
+        screened = mode == "filter"
 
         return Result(
             targetid=targetid,

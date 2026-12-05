@@ -3,7 +3,7 @@
 Give the finder one quasar spectrum -- observed-frame wavelengths, flux, inverse
 variance, an optional bad-pixel mask, and the quasar redshift -- and it returns
 posterior probabilities for the evaluated absorber models. The supported path
-compares no absorber with one absorber; an opt-in two-absorber ladder is
+compares no absorber with one absorber; an opt-in ladder through four absorbers is
 experimental. Reported ``(z_abs, log10 N_HI)`` values are the best evaluated
 grid points, not validated MAP estimates.
 
@@ -34,7 +34,7 @@ from .lls import lyman_continuum_cross_section
 from .model import GPModel, available_models, load_model, model_provenance
 from .prior import AbsorberPrior, available_priors, load_prior
 from .samples import AbsorberSampleGrid, available_sample_grids, load_sample_grid
-from .voigt import voigt_absorption
+from .voigt import multi_absorber_transmission, voigt_absorption
 
 try:
     __version__ = metadata.version("gp_dla_finder")
@@ -55,5 +55,6 @@ __all__ = [
     "load_sample_grid",
     "lyman_continuum_cross_section",
     "model_provenance",
+    "multi_absorber_transmission",
     "voigt_absorption",
 ]
