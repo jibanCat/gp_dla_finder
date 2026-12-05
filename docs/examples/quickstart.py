@@ -36,13 +36,8 @@ spectrum = Spectrum(wavelength=wave, flux=flux, ivar=ivar, z_qso=2.6, mask=mask)
 
 
 # --8<-- [start:run]
-# max_absorbers=1 is the supported path: null versus one absorber. The
-# experimental two-absorber ladder needs max_absorbers=2 AND
-# experimental_multi_absorber=True; read the README before using it.
-#
-# The presets declare max_absorbers=4, which this package does not implement, so
-# saying 1 here is required. Finder() with no argument makes the same choice for
-# you.
+# This example compares M0 and M1. The experimental full-grid ladder accepts
+# up to four absorbers with experimental_multi_absorber=True.
 #
 # enable_tau_eb=False turns OFF the per-spectrum empirical-Bayes mean-flux fit.
 # The fit is implemented and is on by default; it is skipped here only to keep
