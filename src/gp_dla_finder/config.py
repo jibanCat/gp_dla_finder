@@ -236,12 +236,22 @@ class Config:
     #: canonical ``desi_y3`` and must not claim that name, but it did not come
     #: from nowhere either.
     base_preset: str = ""
-    #: Include the hydrogen ground-state continuum in a single-absorber fit.
+    #: Include the hydrogen ground-state continuum for each fitted absorber.
     include_lyman_limit: bool = False
 
+    #: Instrumental convolution for k >= 2. Auto preserves the historical
+    #: lines-only preset and uses one joint convolution when the LLS is enabled.
+    multi_absorber_convolution: Literal["auto", "joint", "legacy"] = "auto"
+
+    @property
+    def resolved_multi_absorber_convolution(self) -> str:
+        if self.multi_absorber_convolution == "auto":
+            return "joint" if self.include_lyman_limit else "legacy"
+        return self.multi_absorber_convolution
+
     def __post_init__(self) -> None:
-        if self.include_lyman_limit and self.max_absorbers != 1:
-            raise ValueError("include_lyman_limit requires max_absorbers=1")
+        if self.multi_absorber_convolution not in ("auto", "joint", "legacy"):
+            raise ValueError("multi_absorber_convolution must be auto, joint or legacy")
         if self.preset is _UNSET:
             raise ValueError(
                 "Config requires an explicit preset. Use a named preset, e.g.\n"
@@ -421,6 +431,17 @@ class Config:
         # numerical identity for callers comparing old and new catalogues.
         if not self.include_lyman_limit:
             del values["include_lyman_limit"]
+        del values["multi_absorber_convolution"]
+        if self.max_absorbers >= 2 and self.broadening:
+            if self.resolved_multi_absorber_convolution == "joint":
+                values["multi_absorber_convolution"] = "joint"
+        if (
+            self.max_absorbers >= 2
+            and not self.compatibility_profile.log_norm_round_trip
+        ):
+            values["multi_absorber_normalization_version"] = (
+                self.compatibility_profile.version
+            )
         return values
 
     @property

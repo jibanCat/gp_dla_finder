@@ -153,9 +153,46 @@ trained GP that covers the wider blue wavelength window, as in this example.
 The DLA occurrence prior and this experimental wavelength window have no
 calibration as an LLS probability. Compare log evidences on matched pixels.
 
+## Multiple absorbers
+
+```python
+cfg = config.replace(
+    max_absorbers=4,
+    experimental_multi_absorber=True,
+    filter_low_likelihood=False,
+    include_lyman_limit=True,
+)
+fit = Finder(cfg, model=load_model("eboss_dr16q_minus_dr12q")).run(spectrum)
+print(fit.ladder.model_labels, fit.ladder.log_evidences, fit.ladder.model_posteriors)
+for component in fit.absorber_candidates:
+    print(component.grid_z_abs, component.grid_log_nhi, component.lls_edge_coverage)
+```
+
+An absorbing screen transmits a fraction $T_i=\exp(-\tau_i)$. For two
+screens, the spectrum before the detector contains $F T_1 T_2$. On a locally
+flat continuum the continuum-normalized detector model is $K*(T_1 T_2)$.
+Broadening both profiles separately would give $(K*T_1)(K*T_2)$.
+The difference is the covariance of the two transmissions over the same
+instrumental footprint. It can be large when narrow features overlap.
+The Finder retains its pixel-space GP approximation for the incident flux and
+its existing native sampling. All fitted absorbers share the same padded grid;
+masking follows the instrumental convolution.
+[Ho et al., equation 40](https://arxiv.org/html/2003.11036) ·
+[Bolton & Schlegel, equation 16](https://doi.org/10.1086/651008)
+
+With multiple absorbers, `multi_absorber_convolution="auto"` selects the joint
+rule with the drop enabled and the legacy rule for lines alone. Explicit
+`"joint"` or `"legacy"` selects either rule for a controlled comparison.
+Single-component and unbroadened fits have no ordering ambiguity. The full
+ladder uses one seeded sequential-resampling stream. Its proposal and model
+penalties follow the [pinned reference](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L457-L600).
+An exhausted rung and the unattempted higher rungs have NaN log evidence.
+Exported runs record joint broadening in `GPDLF_EXPERIMENTAL` as `joint_lsf`.
+The structured catalogue carries each rung and the winning multiplicity.
+
 ### Reading the coverage flag
 
-For the best evaluated single-absorber candidate, `lls_edge_coverage` compares
+For each reported candidate, `lls_edge_coverage` compares
 the observed edge $E=911.7641(1+z_{\rm abs})$ Å with the real, unmasked
 wavelengths supplied to the likelihood. A pixel centered exactly on the edge
 uses the threshold cross section and counts on the ionizing side.

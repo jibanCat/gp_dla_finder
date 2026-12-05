@@ -556,8 +556,7 @@ The M0/M1 workflow is the statistically supported path. The opt-in M0/M1/M2
 ladder is workable in production and writes the same flat catalogue structure
 used by the DESI pipeline, but its estimator remains statistically experimental.
 It is useful for reference-fidelity work and separated pairs, while close pairs
-and low-signal pairs need broader validation. Searches above two absorbers are
-not implemented.
+and low-signal pairs need broader validation. The experimental full-grid ladder also evaluates M3 and M4. See {doc}`lls` for the instrument model and coverage flags.
 
 The package also does not yet provide validated point estimates or
 uncertainties for $(z_{\rm abs}, \log_{10} N_{\rm HI})$, and `run()` still takes
