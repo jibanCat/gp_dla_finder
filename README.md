@@ -94,6 +94,14 @@ result.status, result.p_absorber
 
 The full walkthrough is in the [tutorial](docs/tutorial.md).
 
+### Optional Lyman-limit absorption
+
+For a single absorber, `include_lyman_limit=True` adds the ground-state H I
+continuum to the Voigt lines before instrumental broadening. The default is
+`False`. The coverage flag reports whether the fitted pixels bracket the edge.
+For a wider eBOSS wavelength window and example fits with and without the drop,
+see the [LLS guide](docs/lls.md).
+
 ### What still needs work
 
 **The two-absorber model runs, but its estimator is still experimental.** The
@@ -146,11 +154,6 @@ survey-scale workflow still needs to be built.
 
 ### Which evidence path runs by default
 
-The DESI LOA V1 survey launcher uses `MAX_DLAS=4`, adaptive FILTER and baseline
-early stopping. The full-grid calculations in this release and the single-absorber
-FILTER comparison cover selected components of that workflow.
-[LOA V1 configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48)
-
 By default, we run the **full configured QMC grid**. FILTER is a faster
 truncated-prefix screening approximation, and you have to ask for it explicitly:
 
@@ -169,20 +172,18 @@ detection threshold, but it is not a survey error rate. See
 
 ### What has been verified
 
-On generated spectra, the null and one-absorber log evidences reproduce the
-reference implementation **bitwise**, including every per-sample likelihood,
-under both named line-spread functions. The one-absorber FILTER evidence also
-reproduces the reference `FILTER=1` one-absorber evidence bitwise. The per-spectrum mean-flux scan has now been
-run live against the reference on three generated spectra, with identical log
-evidence at every tested grid point.
+With the Lyman continuum disabled, the null and one-absorber log evidences
+match the reference **bitwise** on generated spectra under both named
+line-spread functions. This includes every tested one-absorber sample
+likelihood and the one-absorber FILTER evidence. The mean-flux scan also
+matched at every tested grid point on three generated spectra.
 
-These checks tell us that the current inference path follows the reference on
-the tested inputs. They do **not** reproduce a published catalogue or measure
-population performance on survey data. The two-absorber calculation has been
-checked for reference fidelity on generated spectra, but it still needs
-independent validation. We also have not confirmed that the packaged grids are
-byte-identical to the deployed production arrays. See
-[docs/caveats.md](docs/caveats.md).
+The separate DESI compatibility comparison covers the `FILTER=1`,
+`MAX_DLAS=4` evidence ladder, early stopping and final catalogue on shared
+inputs. Population performance on survey data remains an open question.
+[Compatibility PR #3](https://github.com/jibanCat/gp_dla_finder/pull/3) ·
+[DESI LOA V1 configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48) ·
+[Validation limits](docs/caveats.md)
 
 ### Contents
 

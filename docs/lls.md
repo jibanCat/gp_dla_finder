@@ -1,5 +1,11 @@
 # The hydrogen Lyman-limit drop
 
+The single-absorber Finder can fit a Lyman-limit system (LLS) with
+`include_lyman_limit=True`. This optional feature is off by default.
+Its checks use atomic cross sections, instrument kernels, and spectra fitted
+with the continuum switched on and off. The DESI production compatibility
+comparison uses the lines-only model. [DESI compatibility PR #3](https://github.com/jibanCat/gp_dla_finder/pull/3)
+
 An ionizing photon can eject the electron from neutral hydrogen. A foreground
 column $N_{\rm HI}$ removes a fraction of the incident light. Integrating
 $dF_\lambda=-F_\lambda n_{\rm HI}\sigma_\lambda\,ds$ gives
@@ -62,8 +68,8 @@ $$
 
 This is an analytic evaluation of a specified transition matrix element for
 an isolated hydrogen atom in the nonrelativistic electric-dipole model.
-The implementation sets the edge separately to the upstream vacuum wavelength
-of 911.7641 Å and uses the Bohr radius for its area scale. The 2022 CODATA
+The implementation uses the 911.7641 Å vacuum edge from the earlier
+`gpy_dla_detection` LLS profile and the Bohr radius for its area scale. The 2022 CODATA
 fine-structure constant and Bohr radius give $\sigma_0=6.3043181\times10^{-18}$
 cm². Nahar Eq. (28) gives the shape and the rounded numerical threshold,
 but its printed prefactor $2^8$ gives half that threshold. Kotelnikov and
@@ -97,8 +103,9 @@ $$
 
 $G(1)=1$ by continuity. For instance, $G(1/2)=1.18191$. Replacing $G(x)$
 by its edge value at every energy drops that dependence. This supplies a
-physical interpretation of the cubic prescription. In the upstream code a second
-choice sets $\tau_{\rm edge}=1$ at $N_{\rm HI}=10^{17.2}$ cm⁻², giving
+physical interpretation of the cubic prescription. The earlier
+`gpy_dla_detection/voigt_lls.py` also sets $\tau_{\rm edge}=1$ at
+$N_{\rm HI}=10^{17.2}$ cm⁻², giving
 $\sigma_{\rm cubic}=10^{-17.2}x^3$ cm² on the ionizing side. At $x=1/2$,
 the cubic shape is $1/8$. The integral above gives
 $\exp(4-\pi)/[16(1-e^{-2\pi})]=0.14773839$. Even close to the edge,
@@ -110,7 +117,7 @@ continues as $\nu^{-3}$.
 [Kramers and Gaunt factor, Eq. (4)](https://doi.org/10.3390/atoms9040073) ·
 [High-energy limit, Eq. (6)](https://arxiv.org/pdf/1810.08071#page=3) ·
 [Fumagalli et al., Sec. 3.1](https://arxiv.org/pdf/2009.03322#page=3) ·
-[Upstream implementation](https://github.com/jibanCat/gpy_dla_detection/blob/5da483627a272dbd0b3b2da9fcba7816dda43d2b/gpy_dla_detection/voigt_lls.py#L254-L284)
+[Earlier cubic LLS implementation](https://github.com/jibanCat/gpy_dla_detection/blob/5da483627a272dbd0b3b2da9fcba7816dda43d2b/gpy_dla_detection/voigt_lls.py#L254-L284)
 
 For a continuum-only spectrum, use the cross section at any observed wavelengths:
 
@@ -130,9 +137,11 @@ from gp_dla_finder import Config, load_model
 from gp_dla_finder.finder import Finder
 
 config = Config(
-    preset="eboss-lls-example",
+    preset="eboss-lls-checkpoint",
     max_absorbers=1,
     include_lyman_limit=True,
+    num_samples=10_000,
+    sample_grid="pw14_172_225_10000",
     num_lines=3,
     min_lambda=850.75,
     max_lambda=1250.0,

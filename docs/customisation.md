@@ -1,16 +1,15 @@
 # Customizing the model, the priors, and the sampling
 
 The presets exist so that you do not have to assemble a configuration by hand.
-`Config.desi_y3()` is the DESI operating point, and it reproduces the deployed
-pipeline's numerics on the surface we have tested. Most users should start
-there. This page is for the cases where you do need to change something and
-want to understand what changes with it.
+`Config.desi_y3()` supplies the package's full-grid DESI settings. To run a
+single-absorber search, use `Config.desi_y3(max_absorbers=1)`. This page
+explains how each override changes the model or the calculation.
 
 Everything below uses the public API and generated data, and every example is
 deterministic. The one thing to keep in mind throughout: **a configuration
 records what it reproduces.** As soon as you override something scientifically
 consequential, the preset name becomes `<base>+modified`, the configuration
-digest changes, and the result stops claiming to be the DESI operating point.
+digest changes, and the result identifies the modified settings.
 This is not a penalty. It is how a catalog from your run tells a later reader
 what actually produced it.
 
@@ -27,8 +26,8 @@ print(custom.base_preset)  # desi_y3_fast
 
 ## What is safe to change, and what is not
 
-A quick map before the details. "Reference fidelity" here means: the run still
-reproduces the deployed DESI numerics on the surface we have measured.
+The fidelity column refers to the lines-only component comparisons on
+generated spectra described in {doc}`caveats`.
 
 | Change | Fidelity | Notes |
 |---|---|---|
@@ -37,6 +36,7 @@ reproduces the deployed DESI numerics on the surface we have measured.
 | `voigt_backend` | **retained** | `numpy` and `libcerf` agree to a measured tolerance |
 | `mode="filter"` | **changed** | A screening approximation; see {doc}`filter` |
 | `lsf_kernel` | **changed** | A different instrument's resolution |
+| `include_lyman_limit=True` | **changed** | Adds H I continuum absorption to a single-absorber fit. See {doc}`lls`. |
 | A different trained model | **changed** | A different emission prior entirely |
 | A rebuilt N_HI sample grid | **changed** | A different absorber prior |
 | `enable_tau_eb=False` | **changed** | Turns off the per-spectrum mean-flux fit |

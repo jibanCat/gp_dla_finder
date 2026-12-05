@@ -28,8 +28,8 @@ reference. It is already slow on a laptop, and the result still changes between
 
 ## What FILTER computes
 
-For the **one-absorber** evidence, FILTER is not an adaptive approximation. We
-verified it bitwise against the reference implementation's `FILTER=1` path. The
+For the **one-absorber** evidence, FILTER uses a fixed prefix. With the Lyman
+continuum disabled, its evidence matches the reference `FILTER=1` result bitwise. The
 region-of-interest refinement does not contribute at $k = 1$; the calculation
 uses the same quasi-Monte-Carlo estimator restricted to the first
 `max(num_samples // 20, 5000)` grid points.
