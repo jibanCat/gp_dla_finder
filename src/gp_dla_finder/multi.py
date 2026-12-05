@@ -69,6 +69,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
+from scipy.special import logsumexp
 
 __all__ = [
     "MAX_SEED",
@@ -329,6 +330,153 @@ class ModelLadder:
         return tuple(float(value) for value in weights / weights.sum())
 
 
+@dataclass(frozen=True)
+class _FilterRegion:
+    """Extra grid positions to evaluate, their prior region mass, and its complement."""
+
+    proposals: np.ndarray
+    fraction: float
+    rejected_log_evidence: float
+
+
+def _refine_filter_scan(
+    prepared, assembled, grid, config, scores, log_one, effective_null
+):
+    """Refine M1 proposals while retaining its uniform-prefix evidence (DESI fix #5).
+
+    DLAGPMAT.parallel_log_model_evidences on desi_y3 uses a ±0.02 redshift
+    neighbourhood of prefix scores above the prior-adjusted null. The reference
+    compares scores carrying −log(N). The clean profile uses that shift only
+    for selecting the same region. The copied prefix remains in the M1 proposal
+    distribution and the MAP search. M2 and higher evaluate new indices only.
+    """
+    from .gp.evidence import (
+        _score_one_absorber_samples,
+        absorber_search_window,
+        coarse_scan_size,
+    )
+
+    n = grid.num_samples
+    prefix = coarse_scan_size(config)
+    zs = grid.sample_redshifts(*absorber_search_window(prepared, config))
+    round_trip = config.compatibility_profile.log_norm_round_trip
+    screen_scores = scores[:prefix] if round_trip else scores[:prefix] - np.log(n)
+    good = np.sort(zs[:prefix][screen_scores > effective_null])
+    keep = np.searchsorted(good, zs + 0.02, side="right") > np.searchsorted(
+        good, zs - 0.02, side="left"
+    )
+    if not keep.any() and config.filter_empty_mask_fallthrough:
+        _score_one_absorber_samples(
+            prepared, assembled, grid, config, zs, range(prefix, n), scores
+        )
+        return (
+            combine_log_evidences(scores, n, 1, log_norm_round_trip=round_trip),
+            n,
+            None,
+        )
+
+    rejected = scores[:prefix][~keep[:prefix]]
+    log_rejected = effective_null
+    if rejected.size > 5:
+        log_rejected = combine_log_evidences(
+            rejected, n, 1, log_norm_round_trip=round_trip
+        )
+    fraction = float(np.clip(keep.mean(), 1e-10, 1 - 1e-10))
+    keep[:prefix] = False
+    _score_one_absorber_samples(
+        prepared, assembled, grid, config, zs, np.flatnonzero(keep), scores
+    )
+    return log_one, prefix, _FilterRegion(keep, fraction, log_rejected)
+
+
+def _filter_stops(config, evidence, previous, scores, effective_null):
+    if not np.isfinite(evidence) or evidence < previous:
+        return True
+    if config.early_stop_mode == "no_null_stop":
+        return False
+    if config.early_stop_mode == "pre_occam":
+        evidence = combine_log_evidences(
+            scores,
+            config.num_samples,
+            1,
+            log_norm_round_trip=config.compatibility_profile.log_norm_round_trip,
+        )
+    return evidence < effective_null
+
+
+def desi_local_rms(z, log_nhi, scores, selected_indices):
+    """DESI DLAHolder's local M1 likelihood-weighted RMS about each selected point.
+
+    run_bayes_select.process_single_spectrum passes the M1 sample scores to
+    gpy_dla_detection.compute_1sigma_errors.compute_1sigma_errors_fast for
+    every winning multiplicity (desi_y3, d5b306e6). The windows are strict.
+    These are descriptive, grid-dependent widths. Coverage as 68% confidence
+    intervals has not been established.
+    """
+    estimates = np.full((len(selected_indices), 2), np.nan)
+    finite = np.isfinite(scores)
+    if not finite.any():
+        return estimates
+    weights = np.exp(scores[finite] - np.max(scores[finite]))
+    weights /= weights.sum()
+    z_valid, nhi_valid = z[finite], log_nhi[finite]
+    for row, i in enumerate(selected_indices):
+        dz, dn = z_valid - z[i], nhi_valid - log_nhi[i]
+        near = (np.abs(dz) < 0.1) & (np.abs(dn) < 0.5)
+        local = weights[near]
+        if local.sum() > 0:
+            local /= local.sum()
+            estimates[row] = (
+                np.sqrt(np.average(dz[near] ** 2, weights=local)),
+                np.sqrt(np.average(dn[near] ** 2, weights=local)),
+            )
+    return estimates
+
+
+def fit_multi_absorber_ladder(
+    prepared, assembled, grid, config, log_null, log_one, samples, priors
+):
+    """Evaluate the full-grid ladder or the DESI FILTER ladder on one sightline.
+
+    FILTER can extend the supplied M1 scores in place for candidate selection.
+    The returned count is the number of points in the M1 evidence integral.
+    """
+    n_one = grid.num_samples
+    region = None
+    effective_null = log_null + priors[0] - logsumexp(priors[1:])
+    if config.filter_low_likelihood:
+        log_one, n_one, region = _refine_filter_scan(
+            prepared, assembled, grid, config, samples, log_one, effective_null
+        )
+    evidences = [log_null, log_one] + [float("nan")] * (config.max_absorbers - 1)
+    best = {}
+    if config.filter_low_likelihood and (
+        (region is not None and not region.proposals.any())
+        or _filter_stops(config, log_one, -np.inf, samples, effective_null)
+    ):
+        return ModelLadder(tuple(evidences), priors), best, n_one
+
+    rungs = multi_absorber_rungs(
+        prepared,
+        assembled,
+        grid,
+        config,
+        one_absorber_samples=samples,
+        resampler=seeded_resampler(config.seed),
+        max_absorbers=config.max_absorbers,
+        region=region,
+    )
+    for k, (evidence, scores, indices) in enumerate(rungs, start=2):
+        evidences[k] = evidence
+        if np.isfinite(evidence):
+            best[k] = indices[:, np.nanargmax(scores)].copy()
+        if config.filter_low_likelihood and _filter_stops(
+            config, evidence, evidences[k - 1], scores, effective_null
+        ):
+            break
+    return ModelLadder(tuple(evidences), priors), best, n_one
+
+
 def two_absorber_log_evidence(
     prepared,
     assembled,
@@ -362,6 +510,7 @@ def multi_absorber_rungs(
     one_absorber_samples: np.ndarray,
     resampler: Resampler,
     max_absorbers: int,
+    region: _FilterRegion | None = None,
 ) -> Iterator[tuple[float, np.ndarray, np.ndarray]]:
     """Yield (log Z_k, sample scores, k-by-N grid indices) for each requested k.
 
@@ -413,6 +562,8 @@ def multi_absorber_rungs(
         weights[finite] = np.exp(scores[finite] - scores[finite].max())
         indices = np.vstack((indices, resampler(weights, n)))
         valid = ~reject_close_pairs(zs[indices], config.min_z_separation)
+        if region is not None:
+            valid &= region.proposals
         scores = np.full(n, np.nan)
         for i in np.flatnonzero(valid):
             profile = _compose_transmissions(
@@ -431,9 +582,19 @@ def multi_absorber_rungs(
         evidence = combine_log_evidences(
             scores,
             n,
-            count,
+            count if region is None else 1,
             log_norm_round_trip=config.compatibility_profile.log_norm_round_trip,
         )
+        if region is not None and np.isfinite(evidence):
+            evidence = float(
+                logsumexp(
+                    [
+                        evidence + np.log(region.fraction),
+                        region.rejected_log_evidence + np.log(1 - region.fraction),
+                    ]
+                )
+                - np.log(n) * (count - 1)
+            )
         yield evidence, scores, indices
         if not np.isfinite(evidence):
             return

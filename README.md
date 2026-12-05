@@ -142,7 +142,9 @@ transmission and the instrument broadens their product once.
 **Parameter estimates are still preliminary.** A Result gives you the best
 evaluated grid point, named `grid_z_abs` and `grid_log_nhi`. This is usable for
 locating and inspecting a candidate, but it is not yet reliable enough to quote
-as a science measurement. Posterior uncertainties remain `NaN`.
+as a science measurement. The DESI reference FILTER catalogue reports local
+M1 grid widths in its two error columns. Their interpretation and provenance
+are documented in [the FILTER guide](docs/filter.md#catalogue-error-columns).
 
 Survey I/O adapters and parallel execution over a survey are also outside the
 current core package. You can provide the I/O yourself, but the convenient
@@ -151,8 +153,10 @@ survey-scale workflow still needs to be built.
 ### Which evidence path runs by default
 
 The DESI LOA V1 survey launcher uses `MAX_DLAS=4`, adaptive FILTER and baseline
-early stopping. The full-grid calculations in this release and the single-absorber
-FILTER comparison cover selected components of that workflow.
+early stopping. To use this search on an input spectrum, set
+`max_absorbers=4, experimental_multi_absorber=True, filter_low_likelihood=True`
+on `Config.desi_y3()`. The reference comparison uses controlled spectra, a shared
+regenerated grid and a fixed seed. [FILTER and its validation](docs/filter.md)
 [LOA V1 configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48)
 
 By default, we run the **full configured QMC grid**. FILTER is a faster

@@ -33,6 +33,7 @@ import numpy as np
 from ..catalogue import (
     ABSORBER_SCHEMA,
     CATALOGUE_SCHEMA_VERSION,
+    DESI_FILTER_RMS,
     LEGACY_ABSORBER_COLUMNS,
     RUN_SCHEMA,
     SPECTRUM_SCHEMA,
@@ -263,6 +264,24 @@ def _search_depth_header(hdu, catalogue: Catalogue) -> None:
         )
 
 
+def _error_columns(hdu, catalogue, *, legacy=False):
+    if DESI_FILTER_RMS in str(catalogue.run.get("GPDLF_EXPERIMENTAL", "")).split(","):
+        hdu.header["GPDLFERR"] = (
+            DESI_FILTER_RMS,
+            "Local RMS from the M1 likelihood grid",
+        )
+        hdu.header["COMMENT"] = "Local grid widths have no calibrated confidence level."
+        if legacy:
+            for name in ("Z_DLA_ERR", "NHI_ERR"):
+                values = hdu.data[name]
+                values[np.isnan(values)] = -1.0
+            hdu.header["COMMENT"] = "Missing DESI-compatible error estimates use -1."
+    else:
+        hdu.header["COMMENT"] = (
+            "Z_DLA_ERR/NHI_ERR are NaN unless a validated estimator supplied them."
+        )
+
+
 def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     """Write the strict legacy view: historical columns only, one HDU.
 
@@ -271,9 +290,8 @@ def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     ``TARGETID``, with contiguous ``DLAID`` values. There is no nesting, no
     variable-length column and no model-ladder table.
 
-    ``Z_DLA_ERR`` and ``NHI_ERR`` are written as **NaN**, documented as such in
-    the header. No estimator for them has been chosen or validated, and emitting
-    a plausible-looking number would be worse than emitting nothing.
+    The DESI reference FILTER path records its grid-dependent error algorithm
+    in ``GPDLFERR`` and uses the upstream missing-width value of −1.
 
     This product **cannot** represent a spectrum with no absorber. Use
     :func:`write_catalogue` when that matters — which is whenever the question is
@@ -290,9 +308,7 @@ def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     hdu.header["GPDLFVER"] = (CATALOGUE_SCHEMA_VERSION, "gp_dla_finder schema")
     hdu.header["GPDLFVW"] = ("strict-legacy", "historical columns only")
     _search_depth_header(hdu, catalogue)
-    hdu.header["COMMENT"] = (
-        "Z_DLA_ERR/NHI_ERR are NaN unless a validated estimator supplied them."
-    )
+    _error_columns(hdu, catalogue, legacy=True)
     _mode_comments(hdu, catalogue)
     hdu.header["COMMENT"] = (
         "This view cannot represent spectra with no absorber. See the extended "
@@ -322,9 +338,7 @@ def write_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     absorber_hdu.header["GPDLFVER"] = (CATALOGUE_SCHEMA_VERSION, "schema version")
     absorber_hdu.header["GPDLFVW"] = ("extended", "legacy columns plus extensions")
     _search_depth_header(absorber_hdu, catalogue)
-    absorber_hdu.header["COMMENT"] = (
-        "Z_DLA_ERR/NHI_ERR are NaN unless a validated estimator supplied them."
-    )
+    _error_columns(absorber_hdu, catalogue)
     _mode_comments(absorber_hdu, catalogue)
 
     spectrum_hdu = fits.BinTableHDU(spectra, name=SPECTRUM_HDU)

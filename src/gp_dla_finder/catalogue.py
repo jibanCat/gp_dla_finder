@@ -55,10 +55,9 @@ absorber is modeled. We therefore preserve all five independently.
 ``Z_DLA_ERR`` and ``NHI_ERR``
 -----------------------------
 Present in **both** products, because the reference produces them and downstream
-readers expect the columns. The row model accepts and preserves them when a
-validated estimator supplies a value. Until this package has such an estimator
-they are written as documented **NaN**. The optional ``emcee`` validation samples
-do not by themselves define a production uncertainty.
+readers expect the columns. DESI reference FILTER can supply a local M1 RMS
+width for each selected component. The FITS header identifies this estimator.
+Unmeasured widths are NaN internally.
 
 Other invariants
 ----------------
@@ -109,6 +108,7 @@ __all__ = [
 #: keyed on the major version is unaffected -- but a reader that looked for
 #: ``MODELS`` in FITS must now read the JSON.
 CATALOGUE_SCHEMA_VERSION = "1.2"
+DESI_FILTER_RMS = "desi_m1_local_rms"
 
 #: Every state an attempted spectrum can end in. A catalogue that cannot
 #: distinguish them cannot support population statistics: "no absorber found" and
@@ -185,8 +185,7 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "Z_DLA_ERR",
         "float64",
         None,
-        "Uncertainty on Z_DLA. NaN unless a validated estimator supplied it; "
-        "this package does not yet have one.",
+        "Redshift width. DESI reference FILTER records a local M1 RMS.",
         legacy=True,
         provisional=True,
     ),
@@ -203,7 +202,7 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "NHI_ERR",
         "float64",
         None,
-        "Uncertainty on NHI, in dex. NaN unless a validated estimator supplied it.",
+        "Column-density width in dex. DESI reference FILTER records a local M1 RMS.",
         legacy=True,
         provisional=True,
     ),
@@ -617,7 +616,7 @@ class AbsorberRow:
     log_evidence_null: float
     #: "exact" or "filter". Required: see EVIDENCE_MODES.
     evidence_mode: str
-    #: Uncertainties, when a validated estimator supplies them. NaN otherwise.
+    #: Reference local RMS or caller-supplied errors. Missing widths are NaN.
     z_dla_err: float = float("nan")
     nhi_err: float = float("nan")
     ra: float = float("nan")
