@@ -56,16 +56,14 @@ This is the **search limit**, not a detection count. The number of absorbers
 found in a spectrum is the number of rows carrying its `TARGETID`.
 
 :::{warning}
-`Z_DLA_ERR` and `NHI_ERR` are written as **NaN** and identified as such in the
-header. In the current `Finder` path they are not computed: `NHI_ERR` is not the
-QMC grid spacing, the scatter of nearby grid points, or the numerical integration
-error. It is reserved for a validated uncertainty on
-$\log_{10}(N_{\rm HI}/{\rm cm}^{-2})$, in dex. `Z_DLA_ERR` is similarly reserved
-for a validated absorber-redshift uncertainty. A future fixed-model HMC
-calculation could supply conditional uncertainties, while RJMCMC or a comparable
-model-selection sampler would be needed when absorber multiplicity is also
-uncertain. Until then, the best grid locations are useful for inspection but the
-error fields remain explicitly unavailable.
+DESI reference FILTER writes the upstream local M1 RMS width into
+`Z_DLA_ERR` and `NHI_ERR`. The absorber HDU identifies it with
+`GPDLFERR=desi_m1_local_rms`; extended RUNINFO and JSON record the same
+method in `GPDLF_EXPERIMENTAL`. A width can approach zero when the weight
+concentrates on one grid point. Coverage as a 68% interval is uncalibrated.
+An unavailable width is NaN in the extended product and −1 in the DESI
+strict-legacy view. Other Finder paths leave unestimated widths as NaN.
+See {doc}`filter` for the sample selection and provenance.
 :::
 
 :::{danger}

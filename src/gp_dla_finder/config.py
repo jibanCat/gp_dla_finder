@@ -145,8 +145,9 @@ class Config:
     log_nhi_prior_alpha: float = 0.97
 
     # --- evidence integration -------------------------------------------------
-    #: Evaluate the one-absorber evidence on a truncated prefix of the sample
-    #: grid instead of the whole configured grid.
+    #: Screen the one-absorber model on a uniform prefix of the sample grid.
+    #: A multi-absorber search then refines promising redshifts and applies
+    #: the configured early-stop rule to the evidence ladder.
     #:
     #: The package presets use the full grid by default. FILTER is an
     #: optional screening approximation. It changed
@@ -248,6 +249,19 @@ class Config:
         if self.multi_absorber_convolution == "auto":
             return "joint" if self.include_lyman_limit else "legacy"
         return self.multi_absorber_convolution
+
+    @property
+    def uses_desi_filter_rms(self) -> bool:
+        """Whether the reference DESI FILTER path supplies its M1 local widths."""
+        return (
+            self.max_absorbers >= 2
+            and self.filter_low_likelihood
+            and self.compatibility == DEFAULT_COMPATIBILITY
+            and self.broadening
+            and self.lsf_kernel == PRODUCTION_KERNEL
+            and self.resolved_multi_absorber_convolution == "legacy"
+            and not self.include_lyman_limit
+        )
 
     def __post_init__(self) -> None:
         if self.multi_absorber_convolution not in ("auto", "joint", "legacy"):

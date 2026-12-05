@@ -34,8 +34,9 @@ Config(preset="custom")  # explicitly non-standard
 The current Result coordinates are the best evaluated grid points. They are
 usable for finding and inspecting a candidate, but probably not reliable enough
 for science production yet. The package does not currently provide a validated
-MAP estimate, posterior mean, or credible interval, so the uncertainty fields
-remain `NaN`.
+MAP estimate, posterior mean, or credible interval. DESI-compatible FILTER
+catalogues can report the upstream local M1 RMS widths for each component.
+The FITS keyword `GPDLFERR` identifies that algorithm. See {doc}`filter`.
 
 For a fixed absorber count, HMC or another continuous posterior sampler could
 provide better estimates and credible intervals once it has been validated.

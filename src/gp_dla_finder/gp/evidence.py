@@ -239,6 +239,30 @@ def coarse_scan_size(config: Config) -> int:
     )
 
 
+def _score_one_absorber_samples(
+    prepared, assembled, grid, config, redshifts, indices, scores
+):
+    """Fill selected QMC positions using the same likelihood on both FILTER passes."""
+    shift = (
+        np.log(grid.num_samples)
+        if config.compatibility_profile.log_norm_round_trip
+        else 0.0
+    )
+    for i in indices:
+        absorption = _absorber_profile(
+            prepared, config, redshifts[i], grid.nhi_samples[i]
+        )
+        scores[i] = (
+            log_mvnpdf_low_rank(
+                prepared.flux,
+                assembled.mean * absorption,
+                assembled.factor * absorption[:, None],
+                assembled.absorption_variance * absorption**2 + prepared.noise_variance,
+            )
+            - shift
+        )
+
+
 def one_absorber_log_evidence(
     prepared: PreparedSpectrum,
     assembled: AssembledModel,
@@ -301,9 +325,6 @@ def one_absorber_log_evidence(
 
     z_min, z_max = absorber_search_window(prepared, config)
     z_samples = grid.sample_redshifts(z_min, z_max)
-    nhi_samples = grid.nhi_samples
-
-    total_variance_base = prepared.noise_variance
     # A named compatibility behaviour, not a modelling choice: the reference
     # subtracts log(N) from every sample and adds it back after the log-mean-exp.
     # The pair cancels analytically and not in floating point. See
@@ -313,17 +334,15 @@ def one_absorber_log_evidence(
     )
 
     sample_log_likelihoods = np.full(n_samples, np.nan)
-    for i in range(n_evaluated):
-        absorption = _absorber_profile(prepared, config, z_samples[i], nhi_samples[i])
-        sample_log_likelihoods[i] = (
-            log_mvnpdf_low_rank(
-                prepared.flux,
-                assembled.mean * absorption,
-                assembled.factor * absorption[:, None],
-                assembled.absorption_variance * absorption**2 + total_variance_base,
-            )
-            - log_norm
-        )
+    _score_one_absorber_samples(
+        prepared,
+        assembled,
+        grid,
+        config,
+        z_samples,
+        range(n_evaluated),
+        sample_log_likelihoods,
+    )
 
     evaluated = sample_log_likelihoods[:n_evaluated]
     if np.all(np.isnan(evaluated)):

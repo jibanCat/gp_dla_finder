@@ -122,6 +122,57 @@ useful conclusion is that decision differences do occur and can go in either
 direction. FILTER remains supported, opt-in, and provisional.
 :::
 
+## DESI FILTER with two through four absorbers
+
+```python
+from gp_dla_finder import Config
+from gp_dla_finder.finder import Finder, results_to_catalogue
+
+config = Config.desi_y3(
+    max_absorbers=4,
+    experimental_multi_absorber=True,
+    filter_low_likelihood=True,
+)
+result = Finder(config).run(spectrum, targetid=targetid)
+print(result.ladder.log_evidences, result.ladder.selected_model)
+catalogue = results_to_catalogue([result], detection_threshold=0.0)
+```
+
+The LOA V1 preset used by the upstream launcher searches a single H I model
+family with up to four absorbers. It enables empirical-Bayes mean-flux fitting
+and baseline stopping. In the example, a threshold of zero exports the winning
+model's components, as the DESI writer does. A winning null produces zero
+absorber rows. A positive threshold applies an additional catalogue selection.
+[Upstream LOA configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48)
+
+The first 5,000 of the 50,000 grid points determine the M1 evidence and its
+screening score. A prefix sample whose shifted log likelihood exceeds the
+prior-adjusted null opens a redshift neighbourhood of ±0.02. Additional M1
+samples in those neighbourhoods contribute to resampling and candidate
+selection. M2–M4 evaluate retained proposals outside the prefix. Their evidence
+combines the retained and rejected regions according to their prior mass.
+With baseline stopping, a model below the adjusted null or a decline from the
+previous absorber model ends the search after the current model. Remaining
+rungs have missing evidence and `evaluated=False` in structured results.
+[Upstream FILTER estimator and stopping rules](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L708-L1082)
+
+An empty retained region normally ends the ladder after M1. Enabling
+`filter_empty_mask_fallthrough` uses the full grid for the M1 integral in this
+case. `screening_n_evaluated` and `screening_score` still describe the prefix,
+and `n_evaluated` describes the M1 evidence integral.
+
+### Catalogue error columns
+
+DESI-compatible, lines-only multi-absorber FILTER with reference arithmetic,
+legacy broadening and the DESI kernel reproduces the upstream local RMS.
+For each selected component, the calculation uses the M1 likelihood samples
+within `|Δz| < 0.1` and `|Δlog₁₀ NHI| < 0.5 dex`. It takes the square root of
+the likelihood-weighted mean squared distance from the selected component in
+each coordinate. For an M4 result, each of the four widths still uses the M1
+sample distribution. The widths can be dominated by a single grid point.
+The result provenance contains `parameter_error_method=desi_m1_local_rms`.
+[Upstream estimator](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/compute_1sigma_errors.py#L113-L191)
+
 ## The screening score
 
 In FILTER mode, each absorber row carries `GPDLF_SCREENING_SCORE`, the prefix log
