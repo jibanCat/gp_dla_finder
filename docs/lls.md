@@ -147,6 +147,9 @@ The three line terms are Lyα, Lyβ and Lyγ. The column density is linear in
 cm⁻² and the public profile takes observed-frame Å. An ionizing continuum is
 applied at every eligible wavelength even when the edge falls outside the GP
 window. The original absorber-redshift samples and their weights are retained.
+Foreground edges usually fall blueward of the default 911.75 Å quasar-rest
+cutoff. To measure a drop across the edge, supply data on both sides and a
+trained GP that covers the wider blue wavelength window, as in this example.
 The DLA occurrence prior and this experimental wavelength window have no
 calibration as an LLS probability. Compare log evidences on matched pixels.
 

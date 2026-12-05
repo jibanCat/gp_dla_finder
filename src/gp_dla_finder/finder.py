@@ -48,6 +48,7 @@ They are not replaced with values that could be read as measurements.
 
 from __future__ import annotations
 
+import hashlib
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -85,7 +86,7 @@ from .multi import (
 )
 from .performance import warn_once_about_blas_threads
 from .prior import AbsorberPrior, load_prior
-from .samples import AbsorberSampleGrid, load_sample_grid
+from .samples import AbsorberSampleGrid, canonical_array_digest, load_sample_grid
 from .voigt import backend_provenance
 
 __all__ = [
@@ -98,6 +99,12 @@ __all__ = [
     "results_to_catalogue",
     "screening_score",
 ]
+
+
+def _input_digest(*arrays) -> str:
+    """Combine fixed-length digests in field order for refinement matching."""
+    digests = "".join(canonical_array_digest(array) for array in arrays)
+    return hashlib.sha256(digests.encode("ascii")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -279,14 +286,26 @@ class Result:
                 raise ValueError(
                     "supply either full_result or the scalar refinement fields"
                 )
-            if not full_result.completed or full_result.evidence_mode != "exact":
-                raise ValueError("full_result must be a completed exact result")
+            if (
+                not full_result.completed
+                or full_result.evidence_mode != "exact"
+                or not full_result.candidate_diagnostics_available
+            ):
+                raise ValueError("full_result must be a completed exact Finder result")
             if (self.targetid, self.z_qso) != (full_result.targetid, full_result.z_qso):
                 raise ValueError(
                     "the screened and full results have different sightlines"
                 )
-            for key in ("model", "prior", "sample_grid", "refinement_config_digest"):
-                if self.provenance.get(key) != full_result.provenance.get(key):
+            for key in (
+                "model",
+                "prior",
+                "sample_grid",
+                "refinement_config_digest",
+                "asset_digest",
+                "spectrum_digest",
+            ):
+                value = self.provenance.get(key)
+                if not value or value != full_result.provenance.get(key):
                     raise ValueError(f"screened and full results disagree on {key}")
             return replace(
                 full_result,
@@ -394,6 +413,27 @@ class Finder:
         self._check_multi_absorber_support(self.config)
         self._check_grid_matches_config(self.config, self.grid)
         self._warn_about_threads = warn_about_threads
+
+    def _asset_digest(self) -> str:
+        """Identify the GP, sampling grid and prior by their numerical inputs."""
+        return _input_digest(
+            self.model.rest_wavelengths,
+            self.model.mu,
+            self.model.M,
+            self.model.log_omega,
+            [
+                self.model.log_c_0,
+                self.model.log_tau_0,
+                self.model.log_beta,
+                self.model.normalization_min_lambda,
+                self.model.normalization_max_lambda,
+            ],
+            self.grid.offset_samples,
+            self.grid.log_nhi_samples,
+            self.grid.nhi_samples,
+            self.prior.z_qsos,
+            self.prior.cumulative_absorbers,
+        )
 
     @staticmethod
     def _check_grid_matches_config(config: Config, grid: AbsorberSampleGrid) -> None:
@@ -585,6 +625,7 @@ class Finder:
             # joins it automatically.
             "config_digest": self.config.digest,
             "refinement_config_digest": comparison_config.digest,
+            "asset_digest": self._asset_digest(),
             "evidence_mode": evidence_mode,
             "num_samples": self.config.num_samples,
             "n_evaluated": n_evaluated,
@@ -660,7 +701,10 @@ class Finder:
             )
 
         try:
-            return self._score(prepared, targetid, quality_fraction)
+            spectrum_digest = _input_digest(
+                spectrum.wavelength, spectrum.flux, spectrum.ivar, spectrum.mask
+            )
+            return self._score(prepared, targetid, quality_fraction, spectrum_digest)
         except (NumericalError, SpectrumError, np.linalg.LinAlgError) as exc:
             return self._failed(
                 targetid,
@@ -672,7 +716,11 @@ class Finder:
             )
 
     def _score(
-        self, prepared: PreparedSpectrum, targetid: int, quality_fraction: float
+        self,
+        prepared: PreparedSpectrum,
+        targetid: int,
+        quality_fraction: float,
+        spectrum_digest: str,
     ) -> Result:
         config, grid = self.config, self.grid
 
@@ -838,7 +886,10 @@ class Finder:
             n_evaluated=n_evaluated,
             n_usable_pixels=prepared.n_pixels,
             quality_fraction=quality_fraction,
-            provenance=self._provenance(mode, n_evaluated, mean_flux=mean_flux),
+            provenance={
+                **self._provenance(mode, n_evaluated, mean_flux=mean_flux),
+                "spectrum_digest": spectrum_digest,
+            },
             n_lls_edges_bracketed=n_lls_edges_bracketed,
         )
 
