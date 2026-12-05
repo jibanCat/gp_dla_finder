@@ -220,6 +220,8 @@ class Result:
     provenance: Mapping[str, object] = field(default_factory=dict)
     #: Number of evaluated M1 redshifts whose edge has usable pixels on both sides.
     n_lls_edges_bracketed: int | None = None
+    #: False for an evidence-only refinement with no full-grid candidate information.
+    candidate_diagnostics_available: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "absorber_candidates", tuple(self.absorber_candidates))
@@ -245,42 +247,85 @@ class Result:
     def refined(
         self,
         *,
-        log_evidence_null: float,
-        log_evidence_absorber: float,
-        p_absorber: float,
-        p_null: float,
-        logp_absorber: float,
-        logp_null: float,
-        n_evaluated: int,
+        full_result: Result | None = None,
+        log_evidence_null: float | None = None,
+        log_evidence_absorber: float | None = None,
+        p_absorber: float | None = None,
+        p_null: float | None = None,
+        logp_absorber: float | None = None,
+        logp_null: float | None = None,
+        n_evaluated: int | None = None,
         provenance: Mapping[str, object] | None = None,
     ) -> Result:
-        """A copy with full-grid evidences replacing the screened ones.
+        """Attach an exact fit to its FILTER record for the same target and model.
 
-        The forward-compatibility path for the two-stage workflow: screen with
-        FILTER, then re-run candidates near a decision boundary on the full grid.
-        The screening fields are carried through **unchanged**, so the product
-        records both what screening said and what refinement concluded.
-
-        Nothing calls this yet -- the refinement stage is not implemented. It
-        exists so the representation is testable now rather than discovered to be
-        lossy later.
+        A complete Finder result supplies full-grid candidates, edge counts,
+        posterior fields and provenance. The legacy scalar form records only
+        final evidence and probabilities; its full-grid diagnostics are unknown.
         """
+        scalars = (
+            log_evidence_null,
+            log_evidence_absorber,
+            p_absorber,
+            p_null,
+            logp_absorber,
+            logp_null,
+            n_evaluated,
+        )
+        if not self.completed or self.evidence_mode != "filter":
+            raise ValueError("refinement requires a completed FILTER result")
+        if full_result is not None:
+            if any(v is not None for v in scalars) or provenance is not None:
+                raise ValueError(
+                    "supply either full_result or the scalar refinement fields"
+                )
+            if not full_result.completed or full_result.evidence_mode != "exact":
+                raise ValueError("full_result must be a completed exact result")
+            if (self.targetid, self.z_qso) != (full_result.targetid, full_result.z_qso):
+                raise ValueError(
+                    "the screened and full results have different sightlines"
+                )
+            for key in ("model", "prior", "sample_grid", "refinement_config_digest"):
+                if self.provenance.get(key) != full_result.provenance.get(key):
+                    raise ValueError(f"screened and full results disagree on {key}")
+            return replace(
+                full_result,
+                screening_score=self.screening_score,
+                screening_n_evaluated=self.screening_n_evaluated,
+                screening_log_evidence_null=self.screening_log_evidence_null,
+                screening_log_evidence_absorber=self.screening_log_evidence_absorber,
+            )
+        if any(v is None for v in scalars):
+            raise TypeError(
+                "scalar refinement requires all seven evidence and count fields"
+            )
+        final_provenance = dict(
+            provenance if provenance is not None else self.provenance
+        )
+        if provenance is None:
+            # A list of final scalar values cannot identify the final run.
+            # Keep the screening identity separately for evidence-only records.
+            final_provenance["screening_config_digest"] = final_provenance.pop(
+                "config_digest", ""
+            )
+            final_provenance.pop("preset", None)
+        final_provenance.update(evidence_mode="exact", n_evaluated=n_evaluated)
         return replace(
             self,
             log_evidence_null=log_evidence_null,
             log_evidence_absorber=log_evidence_absorber,
             p_absorber=p_absorber,
             p_null=p_null,
-            # Carried forward, not recomputed: it records what the ORIGINAL
-            # stage said, which is the whole reason it exists.
-            legacy_two_model_p_absorber=self.legacy_two_model_p_absorber,
             logp_absorber=logp_absorber,
             logp_null=logp_null,
+            legacy_two_model_p_absorber=p_absorber,
             evidence_mode="exact",
             n_evaluated=n_evaluated,
-            provenance=dict(provenance)
-            if provenance is not None
-            else dict(self.provenance),
+            provenance=final_provenance,
+            ladder=None,
+            absorber_candidates=(),
+            n_lls_edges_bracketed=None,
+            candidate_diagnostics_available=False,
         )
 
     def detected(self, threshold: float) -> bool:
@@ -509,6 +554,13 @@ class Finder:
         *,
         mean_flux: MeanFluxFit | None = None,
     ) -> dict[str, object]:
+        # FILTER controls can differ between the two runs without changing
+        # the physical model or prior grid shared by screening and refinement.
+        comparison_config = self.config.replace(
+            filter_low_likelihood=False,
+            filter_n_initial_floor=Config.filter_n_initial_floor,
+            filter_empty_mask_fallthrough=Config.filter_empty_mask_fallthrough,
+        )
         backend = dict(backend_provenance(self.config.voigt_backend))
         features = ["multi_absorber"] if self.config.experimental_multi_absorber else []
         continuum = {}
@@ -532,6 +584,7 @@ class Finder:
             # results were computed the same way. A field added to Config
             # joins it automatically.
             "config_digest": self.config.digest,
+            "refinement_config_digest": comparison_config.digest,
             "evidence_mode": evidence_mode,
             "num_samples": self.config.num_samples,
             "n_evaluated": n_evaluated,
@@ -922,6 +975,13 @@ def results_to_catalogue(
     models: list[ModelRow] = []
 
     for result in results:
+        if (
+            result.detected(detection_threshold)
+            and not result.candidate_diagnostics_available
+        ):
+            raise ValueError(
+                "a detected refinement needs full-grid candidate diagnostics for export"
+            )
         detected = result.detected(detection_threshold) and bool(
             result.absorber_candidates
         )

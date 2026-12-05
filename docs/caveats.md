@@ -24,7 +24,7 @@ You need to choose a named preset; a bare `Config()` raises. This way, the
 numerical operating point is always visible.
 
 ```python
-Config.desi_y3()  # the deployed operating point
+Config.desi_y3()  # the package’s full-grid DESI preset
 Config.desi_y3_fast()  # 10,000 samples, for exploration
 Config(preset="custom")  # explicitly non-standard
 ```

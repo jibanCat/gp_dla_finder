@@ -48,7 +48,7 @@ def lyman_continuum_cross_section(wavelengths: np.ndarray, z_abs: float) -> np.n
     https://github.com/jibanCat/gpy_dla_detection/blob/5da483627a272dbd0b3b2da9fcba7816dda43d2b/gpy_dla_detection/voigt_lls.py#L254-L284.
     """
     wave = np.asarray(wavelengths, dtype=np.float64)
-    edge = LLS_EDGE_ANGSTROM * (1.0 + z_abs)
+    edge = LLS_EDGE_ANGSTROM * (1.0 + float(z_abs))
     if not np.isfinite(edge) or edge <= 0:
         raise ValueError("z_abs must give a finite, positive observed Lyman limit")
     if np.any(~np.isfinite(wave)) or np.any(wave <= 0):

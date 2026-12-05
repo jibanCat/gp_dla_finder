@@ -6,13 +6,13 @@ method. This page shows what it computes and how large the differences were in
 our constructed test set.
 
 :::{important}
-**FILTER is opt-in.** For v0.1, the production presets use the full configured
+**FILTER is opt-in.** This package’s DESI presets use the full configured
 QMC grid. You have to request FILTER explicitly, and its output remains labeled
 `filter` in the `Result`, each catalog row, and the run record.
 
 ```python
-Config.desi_y3()  # full grid (default)
-Config.desi_y3(filter_low_likelihood=True)  # opt-in screening
+Config.desi_y3(max_absorbers=1)  # full grid (default)
+Config.desi_y3(max_absorbers=1, filter_low_likelihood=True)  # opt-in screening
 ```
 :::
 

@@ -146,6 +146,11 @@ survey-scale workflow still needs to be built.
 
 ### Which evidence path runs by default
 
+The DESI LOA V1 survey launcher uses `MAX_DLAS=4`, adaptive FILTER and baseline
+early stopping. The full-grid calculations in this release and the single-absorber
+FILTER comparison cover selected components of that workflow.
+[LOA V1 configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48)
+
 By default, we run the **full configured QMC grid**. FILTER is a faster
 truncated-prefix screening approximation, and you have to ask for it explicitly:
 
@@ -166,8 +171,8 @@ detection threshold, but it is not a survey error rate. See
 
 On generated spectra, the null and one-absorber log evidences reproduce the
 reference implementation **bitwise**, including every per-sample likelihood,
-under both named line-spread functions. The FILTER path also reproduces the
-reference `FILTER=1` result bitwise. The per-spectrum mean-flux scan has now been
+under both named line-spread functions. The one-absorber FILTER evidence also
+reproduces the reference `FILTER=1` one-absorber evidence bitwise. The per-spectrum mean-flux scan has now been
 run live against the reference on three generated spectra, with identical log
 evidence at every tested grid point.
 
