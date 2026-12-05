@@ -12,7 +12,7 @@ from gp_dla_finder.gp.spectrum import Spectrum
 from gp_dla_finder.voigt import (
     PRODUCTION_KERNEL,
     kernel_half_width,
-    voigt_absorption,
+    multi_absorber_transmission,
 )
 
 # --8<-- [start:spectrum]
@@ -20,8 +20,8 @@ rng = np.random.default_rng(105)
 wave = np.arange(3600.0, 6000.0, 0.8)
 continuum = 1.0 + 0.3 * np.sin(wave / 180.0) + 0.15 * np.cos(wave / 47.0)
 
-# Pad before applying the same line-spread kernel used by the inference, so the
-# convolution has no edge artefact. Both absorbers then multiply the continuum.
+# Pad the wavelength grid and convolve the product of both intrinsic profiles
+# once, using the science fit's joint broadening convention.
 half = kernel_half_width(PRODUCTION_KERNEL)
 step = wave[1] - wave[0]
 padded_wave = np.concatenate(
@@ -31,14 +31,14 @@ padded_wave = np.concatenate(
         wave[-1] + step * np.arange(1, half + 1),
     ]
 )
-for z_abs, log_nhi in ((2.20, 20.5), (2.70, 20.6)):
-    continuum *= voigt_absorption(
-        padded_wave,
-        nhi=10.0**log_nhi,
-        z_dla=z_abs,
-        num_lines=3,
-        kernel=PRODUCTION_KERNEL,
-    )
+continuum *= multi_absorber_transmission(
+    padded_wave,
+    nhis=10.0 ** np.array([20.5, 20.6]),
+    redshifts=np.array([2.20, 2.70]),
+    num_lines=3,
+    kernel=PRODUCTION_KERNEL,
+    convolution="joint",
+)
 
 ivar = np.full_like(wave, 25.0)
 mask = np.zeros_like(wave, dtype=bool)

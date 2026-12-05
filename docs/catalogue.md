@@ -28,13 +28,14 @@ P_DLA  P_NULL  LOGP_DLA  LOGP_NULL  MODEL_P
 ```
 
 `TARGETID` identifies the parent spectrum and `DLAID` identifies the absorber,
-as `f"{targetid}00{n}"` with `n` counting from 0 within the spectrum. The
-meanings of `P_DLA`, `P_NULL`, `LOGP_DLA`, `LOGP_NULL` and `MODEL_P` are
-unchanged from the deployed catalog, and they do not all have the same scope:
+as `f"{targetid}00{n}"` with `n` counting from 0 within the spectrum. For a
+multi-absorber search, the five legacy probability columns follow the DESI
+writer. Each model posterior is normalized over the finite evaluated
+rungs.
 
 | column | scope | meaning |
 |---|---|---|
-| `P_DLA` | spectrum | P(at least one absorber), summed over **every absorber model searched** |
+| `P_DLA` | spectrum | P(at least one absorber), summed over the evaluated absorber models with finite log joint |
 | `P_NULL` | spectrum | `1 - P_DLA` |
 | `LOGP_NULL` | spectrum | unnormalized joint of the null model, `log p(D\|M) + log P(M)` |
 | `LOGP_DLA` | **per row** | the same joint, for *this row's* absorber-count model |
@@ -42,32 +43,32 @@ unchanged from the deployed catalog, and they do not all have the same scope:
 
 For example, if the search is limited to M2 and selects two absorbers, row 0
 carries `MODEL_P = P(M1)` and row 1 carries `MODEL_P = P(M2)`. Both rows
-carry `P_DLA = P(M1) + P(M2)`. A search through M4 includes P(M3) and P(M4)
-in that sum even when M2 wins.
+carry `P_DLA = P(M1) + P(M2)`. M3 and M4 contribute if their rungs produced
+finite log joints, even when M2 wins. After early stopping, the probabilities
+are conditional on the evaluated models. For the standalone M0/M1 Finder,
+`LOGP_NULL` and `LOGP_DLA` are the logs of the normalized model probabilities.
 
-Because `P_DLA` is summed over the models that were searched, its normalization
-depends on how deep the search went — and the file records that in the
-`GPDLF_MAX_DLAS` header keyword, on the `DLACAT` HDU of both products:
+The `GPDLF_MAX_DLAS` header keyword on the `DLACAT` HDU of both FITS products
+records the configured search limit.
 
 ```
 GPDLF_MAX_DLAS = 1    # an ordinary null-versus-one run
 GPDLF_MAX_DLAS = 4    # a full-grid search configured for M0 through M4
 ```
 
-This is the **search limit**, not a detection count. The number of absorbers
-found in a spectrum is the number of rows carrying its `TARGETID`.
+A spectrum can stop before this limit. Its structured record lists the
+model evidences and evaluation flags. The number of exported absorber rows
+sharing its `TARGETID` gives the catalogue multiplicity.
 
 :::{warning}
-`Z_DLA_ERR` and `NHI_ERR` are written as **NaN** and identified as such in the
-header. In the current `Finder` path they are not computed: `NHI_ERR` is not the
-QMC grid spacing, the scatter of nearby grid points, or the numerical integration
-error. It is reserved for a validated uncertainty on
-$\log_{10}(N_{\rm HI}/{\rm cm}^{-2})$, in dex. `Z_DLA_ERR` is similarly reserved
-for a validated absorber-redshift uncertainty. A future fixed-model HMC
-calculation could supply conditional uncertainties, while RJMCMC or a comparable
-model-selection sampler would be needed when absorber multiplicity is also
-uncertain. Until then, the best grid locations are useful for inspection but the
-error fields remain explicitly unavailable.
+DESI reference FILTER writes the upstream local M1 RMS width into
+`Z_DLA_ERR` and `NHI_ERR`. The absorber HDU identifies it with
+`GPDLFERR=desi_m1_local_rms`; extended RUNINFO and JSON record the same
+method in `GPDLF_EXPERIMENTAL`. A width can approach zero when the weight
+concentrates on one grid point. Coverage as a 68% interval is uncalibrated.
+An unavailable width is NaN in the extended product and −1 in the DESI
+strict-legacy view. Other Finder paths leave unestimated widths as NaN.
+See {doc}`filter` for the sample selection and provenance.
 :::
 
 :::{danger}
@@ -113,13 +114,14 @@ namespaced fields such as `GPDLF_LOG_EVIDENCE_ABSORBER`,
 
 ### FILTER mode
 
-When `GPDLF_EVIDENCE_MODE` is `filter`, the evidence columns contain FILTER
-estimates, not full-grid evidences. FILTER is opt-in, so you only get these
-values when you ask for the screening path.
+`GPDLF_EVIDENCE_MODE=filter` identifies the search algorithm. The null log
+evidence comes from the GP likelihood. The M1 evidence ordinarily uses the
+screening prefix and can use the full grid under the optional empty-region
+fallthrough. The structured M2–M4 ladder uses the adaptive evidence estimates.
 
-`GPDLF_SCREENING_SCORE` is the FILTER-prefix log Bayes factor and is used as a
-ranking statistic. In full-grid mode it is `NaN`, which means that no screening
-stage was run. See {doc}`filter`.
+`GPDLF_SCREENING_SCORE` is the prefix M1 log Bayes factor against M0. It can
+survive a full-grid refinement and can differ from the final log Bayes factor.
+A direct full-grid run leaves this score `NaN`. See {doc}`filter`.
 
 ### The detection threshold
 
@@ -156,10 +158,12 @@ One object per spectrum, carrying its models and its absorbers. It needs no
 optional dependency — standard library only — so a user without astropy can
 still keep the complete result.
 
-Read `posterior` together with `evaluated`. A posterior of 0 means "evaluated
-and very unlikely"; a rung that was never reached carries `NaN` and
-`evaluated: false`. Those are different statements, and collapsing them to one
-number is exactly what the flat table cannot avoid doing.
+Read a model's `posterior` together with `evaluated`. For a rung the Finder
+never reached, `evaluated` is `false`, `log_evidence` is `null`, and the
+posterior weight is `0.0` in the normalization over finite rungs. An evaluated
+model with negligible support can also have a weight of zero. Non-finite
+numeric values, including a separately supplied non-finite posterior, serialize
+as JSON `null` and read back as Python `None`.
 
 Write both files when the model ladder matters. If your downstream analysis only
 needs a flat DLA list, use the FITS file.

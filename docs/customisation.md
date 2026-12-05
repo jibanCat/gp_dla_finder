@@ -19,7 +19,7 @@ from gp_dla_finder import Config
 reference = Config.desi_y3_fast()
 custom = Config.desi_y3_fast(lsf_kernel="boss-r2000-7tap")
 
-print(reference.preset, reference.digest)  # desi_y3_fast          090ba823...
+print(reference.preset, reference.digest)  # desi_y3_fast and its configuration digest
 print(custom.preset, custom.digest)  # desi_y3_fast+modified <different>
 print(custom.base_preset)  # desi_y3_fast
 ```
@@ -31,10 +31,10 @@ generated spectra described in {doc}`caveats`.
 
 | Change | Fidelity | Notes |
 |---|---|---|
-| `num_samples` + matching `sample_grid` | **retained** | The three packaged grids are the same prior at three budgets |
-| `seed` | **retained** | Only affects the multi-absorber resampler |
+| `num_samples` + matching `sample_grid` | Requires the same grid on both implementations | Grids represent the same prior at different budgets and can yield different evidences |
+| `seed` | Requires matching resampling draws for M2–M4 | Changes the multi-absorber resampling stream |
 | `voigt_backend` | **retained** | `numpy` and `libcerf` agree to a measured tolerance |
-| `mode="filter"` | **changed** | A screening approximation; see {doc}`filter` |
+| `filter_low_likelihood=True` | **changed** | Uses a prefix for single-absorber screening or an adaptive multi-absorber search. See {doc}`filter`. |
 | `lsf_kernel` | **changed** | A different instrument's resolution |
 | `include_lyman_limit=True` | **changed** | Adds H I continuum absorption from each fitted absorber. See {doc}`lls`. |
 | A different trained model | **changed** | A different emission prior entirely |
@@ -331,8 +331,10 @@ configuration it did not use.
 ## How many absorbers to search for
 
 The named presets declare `max_absorbers=4`. `Finder()` defaults to one
-absorber. Multi-absorber inference requires the full grid and the explicit
-experimental opt-in.
+absorber. Fitting two through four absorbers requires the explicit experimental
+opt-in. The full grid is the default. For the adaptive DESI comparison, set
+`filter_low_likelihood=True`, `multi_absorber_convolution="legacy"` and
+`include_lyman_limit=False`. See {doc}`filter` for the complete configuration.
 
 ```python
 Finder(Config.desi_y3(max_absorbers=1))
@@ -389,7 +391,7 @@ from gp_dla_finder import Config
 from gp_dla_finder.finder import Finder
 
 config = Config.desi_y3_fast(
-    max_absorbers=1,  # the presets declare 4; see below
+    max_absorbers=1,  # the named preset otherwise declares 4
     lsf_kernel="boss-r2000-7tap",  # BOSS spectra, not DESI
     enable_tau_eb=True,
     seed=20260821,
@@ -400,7 +402,7 @@ finder = Finder(config)
 result = finder.run(spectrum, targetid=1)
 
 print(result.provenance["preset"])  # custom-boss-fast
-print(result.provenance["base_preset"])  # custom-boss-fast
+print(result.provenance["base_preset"])  # desi_y3_fast
 print(result.provenance["config_digest"])  # what actually decides comparability
 ```
 

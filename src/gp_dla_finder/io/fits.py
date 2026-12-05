@@ -33,6 +33,7 @@ import numpy as np
 from ..catalogue import (
     ABSORBER_SCHEMA,
     CATALOGUE_SCHEMA_VERSION,
+    DESI_FILTER_RMS,
     LEGACY_ABSORBER_COLUMNS,
     RUN_SCHEMA,
     SPECTRUM_SCHEMA,
@@ -173,14 +174,7 @@ _SPECTRUM_MAPPING = {
 
 
 def _absorber_table(rows, *, include=None):
-    """Every column comes straight from the row.
-
-    Nothing is derived. An earlier revision computed ``LOGP_DLA = log(P_DLA)``,
-    which is wrong: in the reference ``LOGP_DLA`` is ``log_posteriors_dla[n]``, a
-    per-absorber-index quantity, while ``P_DLA`` is spectrum-level. They coincide
-    only in special cases and diverge as soon as more than one absorber is
-    modelled, so deriving one from the other silently corrupted the column.
-    """
+    """Copy row fields, preserving the independently supplied legacy probabilities."""
     return _table_from_rows(ABSORBER_SCHEMA, rows, _ABSORBER_MAPPING, include=include)
 
 
@@ -197,12 +191,7 @@ def _run_header(fits, run: Mapping[str, object]):
 
 
 def _require_mode_labels(catalogue: Catalogue) -> None:
-    """No evidence value leaves this package without a co-located mode label.
-
-    Run-level labelling would not be enough: one file can hold both modes, and a
-    reader looking at a row must be able to distinguish a full-grid value from
-    a FILTER screening value without consulting anything else.
-    """
+    """Require the inference mode on each absorber and completed spectrum row."""
     from ..catalogue import EVIDENCE_MODES
 
     for row in catalogue.absorbers:
@@ -225,12 +214,12 @@ def _mode_comments(hdu, catalogue: Catalogue) -> None:
     modes |= {r.evidence_mode for r in catalogue.spectra if r.status == "completed"}
     if "filter" in modes:
         hdu.header["COMMENT"] = (
-            "Contains FILTER rows: where GPDLF_EVIDENCE_MODE='filter' the "
-            "evidence columns hold APPROXIMATE SCREENING values, not exact "
-            "evidences, and must not be used for model comparison."
+            "FILTER uses the M1 prefix estimate unless full-grid fallthrough occurs."
         )
+        hdu.header["COMMENT"] = "Screening uses the prefix M1/M0 log Bayes factor."
+        hdu.header["COMMENT"] = "Adaptive M2+ weights FILTER regions by prior mass."
     if modes == {"exact"}:
-        hdu.header["COMMENT"] = "All rows are exact-mode evidences."
+        hdu.header["COMMENT"] = "Completed spectra use exact-mode full-grid inference."
     hdu.header["GPDLFMOD"] = (
         ",".join(sorted(modes)) or "none",
         "evidence modes present in this file",
@@ -238,29 +227,36 @@ def _mode_comments(hdu, catalogue: Catalogue) -> None:
 
 
 def _search_depth_header(hdu, catalogue: Catalogue) -> None:
-    """Record how many absorber models were searched per spectrum.
-
-    Without it a reader cannot interpret ``P_DLA``. The reference defines it as
-    the posterior summed over every absorber model in the ladder, so the same
-    column means P(M1) on a one-absorber run and P(M1)+P(M2) on a two-absorber
-    one, and nothing else in the file distinguishes them.
-
-    This is the search LIMIT. The number of absorbers found in a spectrum is the
-    number of rows carrying its ``TARGETID``.
-    """
+    """Record the configured search limit. Early stopping can shorten the ladder."""
     max_dlas = catalogue.run.get("GPDLF_MAX_DLAS")
     if max_dlas is None:
         return
     hdu.header["HIERARCH GPDLF_MAX_DLAS"] = (
         int(max_dlas),
-        "max absorbers SEARCHED per spectrum, not detected",
+        "configured upper limit on absorbers per spectrum",
     )
     if int(max_dlas) >= 2:
         hdu.header["COMMENT"] = (
-            "Multi-absorber run: a spectrum may contribute several rows sharing "
-            f"a TARGETID. P_DLA is summed over all {int(max_dlas)} absorber "
-            "models; MODEL_P and LOGP_DLA are per-row, for that row's model only."
+            "P_DLA sums posterior weights of evaluated absorber models."
         )
+        hdu.header["COMMENT"] = "On zero-based row n, MODEL_P is the M(n+1) posterior."
+        hdu.header["COMMENT"] = "LOGP_DLA and LOGP_NULL give M(n+1) and M0 log joints."
+
+
+def _error_columns(hdu, catalogue, *, legacy=False):
+    if DESI_FILTER_RMS in str(catalogue.run.get("GPDLF_EXPERIMENTAL", "")).split(","):
+        hdu.header["GPDLFERR"] = (
+            DESI_FILTER_RMS,
+            "Local RMS from the M1 likelihood grid",
+        )
+        hdu.header["COMMENT"] = "Local grid widths have no calibrated confidence level."
+        if legacy:
+            for name in ("Z_DLA_ERR", "NHI_ERR"):
+                values = hdu.data[name]
+                values[np.isnan(values)] = -1.0
+            hdu.header["COMMENT"] = "Missing DESI-compatible error estimates use -1."
+    else:
+        hdu.header["COMMENT"] = "Unmeasured Z_DLA_ERR and NHI_ERR are NaN."
 
 
 def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
@@ -271,9 +267,8 @@ def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     ``TARGETID``, with contiguous ``DLAID`` values. There is no nesting, no
     variable-length column and no model-ladder table.
 
-    ``Z_DLA_ERR`` and ``NHI_ERR`` are written as **NaN**, documented as such in
-    the header. No estimator for them has been chosen or validated, and emitting
-    a plausible-looking number would be worse than emitting nothing.
+    The DESI reference FILTER path records its grid-dependent error algorithm
+    in ``GPDLFERR`` and uses the upstream missing-width value of −1.
 
     This product **cannot** represent a spectrum with no absorber. Use
     :func:`write_catalogue` when that matters — which is whenever the question is
@@ -290,9 +285,7 @@ def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     hdu.header["GPDLFVER"] = (CATALOGUE_SCHEMA_VERSION, "gp_dla_finder schema")
     hdu.header["GPDLFVW"] = ("strict-legacy", "historical columns only")
     _search_depth_header(hdu, catalogue)
-    hdu.header["COMMENT"] = (
-        "Z_DLA_ERR/NHI_ERR are NaN unless a validated estimator supplied them."
-    )
+    _error_columns(hdu, catalogue, legacy=True)
     _mode_comments(hdu, catalogue)
     hdu.header["COMMENT"] = (
         "This view cannot represent spectra with no absorber. See the extended "
@@ -322,9 +315,7 @@ def write_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     absorber_hdu.header["GPDLFVER"] = (CATALOGUE_SCHEMA_VERSION, "schema version")
     absorber_hdu.header["GPDLFVW"] = ("extended", "legacy columns plus extensions")
     _search_depth_header(absorber_hdu, catalogue)
-    absorber_hdu.header["COMMENT"] = (
-        "Z_DLA_ERR/NHI_ERR are NaN unless a validated estimator supplied them."
-    )
+    _error_columns(absorber_hdu, catalogue)
     _mode_comments(absorber_hdu, catalogue)
 
     spectrum_hdu = fits.BinTableHDU(spectra, name=SPECTRUM_HDU)

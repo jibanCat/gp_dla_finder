@@ -128,11 +128,11 @@ $$
 \right).
 $$
 
-The absorber multiplies the astrophysical mean and covariance, but not the
-instrumental noise. For two absorbers,
-$\boldsymbol\Theta_2=(\boldsymbol\theta_1,\boldsymbol\theta_2)$ and the total
-transmission is $\mathbf t(\boldsymbol\theta_1)\odot
-\mathbf t(\boldsymbol\theta_2)$.
+The absorber scales the astrophysical mean and covariance. The instrumental
+noise variance is added separately. For two absorbers with intrinsic
+transmissions $T_1$ and $T_2$, the default broadened profile is
+$K*(T_1 T_2)$, where $K$ is the instrumental kernel. The historical DESI
+comparison uses $(K*T_1)(K*T_2)$. See {doc}`lls`.
 
 For a model $\mathcal M_k$, the evidence and model posterior are
 
@@ -145,11 +145,11 @@ p(\mathcal M_k\mid\mathcal D)
 =\frac{Z_k\,p(\mathcal M_k)}{\sum_j Z_j\,p(\mathcal M_j)}.
 $$
 
-The current package evaluates $Z_1$ on a quasi-Monte-Carlo grid. The M2 path
-uses the reference pipeline's sequential resampling estimator. That path runs
-and can write production-compatible outputs, but its statistical interpretation
-remains experimental until a sampler that treats the joint posterior and model
-selection more completely is available. In these equations,
+The package evaluates $Z_1$ on a quasi-Monte-Carlo grid. For M2–M4 the
+reference estimator pairs a new base-grid absorber with parameters propagated
+from the preceding stage's posterior. The model probabilities use the models
+with finite log joints. The conditional construction remains experimental. In
+these equations,
 $p(\boldsymbol\Theta_k\mid\mathcal M_k)$ is the absorber-parameter prior: the
 redshift coordinate spans the allowed search window and the column-density
 coordinate follows the configured PW14-plus-uniform mixture. The separate model
@@ -423,17 +423,19 @@ the line center. Column density is set by the width of the damping wings, and
 at low signal-to-noise it stretches into the vertical ridge in the right-hand
 panel: the same redshift, a decade of column density, and comparable likelihood.
 
-This is why the package reports the **best evaluated grid point** and leaves the
-uncertainties as `NaN`. With an effective sample size near 1, a posterior mean
+This single-absorber fit reports the **best evaluated grid point** and leaves
+its uncertainties as `NaN`. With an effective sample size near 1, a posterior mean
 would mostly summarize one grid point, and its standard deviation would be
 misleading. You can still compute moments from these weights, but if you do,
 report the effective sample size beside them and read {doc}`caveats` first.
 
 ## Full grid or quick screening
 
-`mode="exact"` evaluates the full configured grid. `mode="filter"` only uses a
-prefix, so it is much faster, but the result is a **screening score** rather than
-a full-grid evidence. FILTER is useful for a quick first look. If a candidate is
+The full-grid mode (`evidence_mode="exact"`) evaluates the configured grid.
+With one absorber, `filter_low_likelihood=True` estimates the M1 evidence on a
+prefix. Its log Bayes factor against M0 is the **screening score**. In the
+multi-absorber adaptive path the same prefix also guides proposals for later
+rungs. The structured output records which rungs produced finite evidences. If a candidate is
 near your detection threshold, or the later analysis depends on the evidence,
 we recommend rerunning the full-grid calculation. The measured differences are
 in {doc}`filter`.
@@ -499,8 +501,10 @@ to the library.
 `grid_z_abs` and `grid_log_nhi` identify the sample-grid point with the largest
 integrand contribution. They are usable for locating and inspecting a candidate,
 but probably not reliable enough to quote as science measurements yet. Their
-uncertainties remain `NaN` because the package does not yet provide validated
-posterior summaries. See {doc}`caveats`.
+uncertainties are `NaN` on this path. Historical DESI multi-absorber FILTER can
+report a local M1 RMS for each selected absorber, including in M2–M4. These
+widths have no calibrated coverage as posterior intervals. See {doc}`filter`
+and {doc}`caveats`.
 
 ### Writing a catalog
 

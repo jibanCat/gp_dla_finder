@@ -55,7 +55,7 @@ CI: [tests](https://github.com/jibanCat/gp_dla_finder/actions/workflows/tests.ym
 </div>
 
 > [!WARNING]
-> ## Status: `0.1.0`
+> ## Release and development status
 >
 > At the moment, the statistically supported workflow compares the null and
 > one-absorber models for one spectrum at a time. The two-absorber model is also
@@ -64,12 +64,13 @@ CI: [tests](https://github.com/jibanCat/gp_dla_finder/actions/workflows/tests.ym
 > the cases we have checked, but robust posterior inference, especially for
 > close pairs, will need a more advanced sampler.
 >
-> Reported redshifts and column densities are the best evaluated grid points.
-> They are useful for locating and inspecting a candidate, but they are
-> preliminary rather than precision measurements, and the uncertainty fields
-> are `NaN`.
+> Reported redshifts and column densities are preliminary grid coordinates.
+> Ordinary science fits leave their uncertainty fields as `NaN`. The DESI
+> compatibility path described below writes local M1 RMS widths for comparison
+> with the upstream catalogue. Their statistical coverage is uncalibrated.
 >
-> The `0.1.0` release is distributed through PyPI. The package is useful for
+> PyPI distributes `0.1.0`. The M0–M4 and Lyman-limit examples below require
+> an installation from this checkout. The package is useful for
 > candidate finding and method development, but the broader validation is not
 > complete enough for unrestricted science production yet. What we have and
 > have not checked is summarized in
@@ -120,7 +121,7 @@ benchmark using historical per-absorber broadening recovered the
 right multiplicity about 80% of the time, with clear weaknesses for close
 pairs (separation ~0.02 in redshift) and low-signal pairs. This is a bounded
 test rather than a survey calibration, so the option remains `experimental`
-and the catalogue records that status as `GPDLF_EXPERIMENTAL`.
+and extended FITS and structured JSON record it in `GPDLF_EXPERIMENTAL`.
 
 The current sequential resampler should not be mistaken for a complete joint
 posterior method. A sampler such as RJMCMC or nested sampling is the longer-term
@@ -151,7 +152,9 @@ bound-free transmission of each absorber. Historical DESI comparisons use
 **Parameter estimates are still preliminary.** A Result gives you the best
 evaluated grid point, named `grid_z_abs` and `grid_log_nhi`. This is usable for
 locating and inspecting a candidate, but it is not yet reliable enough to quote
-as a science measurement. Posterior uncertainties remain `NaN`.
+as a science measurement. The DESI reference FILTER catalogue reports local
+M1 grid widths in its two error columns. Their interpretation and provenance
+are documented in [the FILTER guide](docs/filter.md#catalogue-error-columns).
 
 Survey I/O adapters and parallel execution over a survey are also outside the
 current core package. You can provide the I/O yourself, but the convenient
@@ -159,8 +162,8 @@ survey-scale workflow still needs to be built.
 
 ### Which evidence path runs by default
 
-By default, we run the **full configured QMC grid**. FILTER is a faster
-truncated-prefix screening approximation, and you have to ask for it explicitly:
+`Finder()` compares M0 and M1 on the **full configured QMC grid**. With
+`max_absorbers=1`, enabling FILTER computes M1 on a prefix of that grid.
 
 ```python
 Config.desi_y3(max_absorbers=1)  # full grid
@@ -183,9 +186,14 @@ line-spread functions. This includes every tested one-absorber sample
 likelihood and the one-absorber FILTER evidence. The mean-flux scan also
 matched at every tested grid point on three generated spectra.
 
-The separate DESI compatibility comparison covers the `FILTER=1`,
-`MAX_DLAS=4` evidence ladder, early stopping and final catalogue on shared
-inputs. Population performance on survey data remains an open question.
+To reproduce the DESI LOA V1 comparison on shared inputs, use `Config.desi_y3`
+with `max_absorbers=4`, `experimental_multi_absorber=True`,
+`filter_low_likelihood=True`, `multi_absorber_convolution="legacy"` and
+`include_lyman_limit=False`. This adaptive search uses the M1 screening prefix,
+refines proposals, and can evaluate M2–M4 before baseline early stopping. The
+comparison checks each evaluated model and all 17 historical catalogue columns
+on three controlled spectra. Population performance on survey data remains an
+open question. [Configuration example](docs/filter.md#desi-filter-with-two-through-four-absorbers) ·
 [Compatibility PR #3](https://github.com/jibanCat/gp_dla_finder/pull/3) ·
 [DESI LOA V1 configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48) ·
 [Validation limits](docs/caveats.md)

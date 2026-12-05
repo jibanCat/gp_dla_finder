@@ -841,7 +841,7 @@ def _public_text_paths(root: Path):
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*")):
-            if path.suffix not in suffixes:
+            if path.suffix not in suffixes or not path.is_file():
                 continue
             # Build output and the generated C, neither of which is authored.
             if "_build" in path.parts or path.name.endswith("_voigt_ext.c"):

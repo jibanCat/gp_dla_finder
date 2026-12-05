@@ -14,9 +14,9 @@ incidental affect reference fidelity:
   per-eigenvector loop;
 * the absorption-noise term is multiplied by the *squared* mean-flux suppression,
   because the whole model is re-levelled to ``mu * a_lya`` rather than ``mu``;
-* every per-sample log-likelihood carries ``- log(N)``, and the evidence adds
-  ``+ log(N)`` back. The pair cancels analytically, but the order changes the
-  floating-point result and is therefore preserved.
+* the reference arithmetic profile subtracts ``log(N)`` from each sample's
+  log likelihood and restores it in the evidence. The clean profile omits
+  both operations.
 """
 
 from __future__ import annotations
@@ -228,15 +228,39 @@ def _absorber_profile(
 def coarse_scan_size(config: Config) -> int:
     """How many samples the FILTER coarse scan evaluates.
 
-    ``max(num_samples // 20, filter_n_initial_floor)``, verbatim from the
-    reference's ``parallel_log_model_evidences``. The floor of 5000 reproduces
-    the historical hard-coded value, so at the 10k operating point the "20x
-    reduction" is actually a factor of two, and only at 100k does it become 20x.
+    For a grid of size N the prefix has
+    ``min(N, max(N // 20, filter_n_initial_floor))`` points.
+    With the historical floor of 5,000, a 10,000-point grid uses half its
+    points in this first pass and a 100,000-point grid uses one twentieth.
     """
     return min(
         config.num_samples,
         max(config.num_samples // 20, config.filter_n_initial_floor),
     )
+
+
+def _score_one_absorber_samples(
+    prepared, assembled, grid, config, redshifts, indices, scores
+):
+    """Fill selected QMC positions using the same likelihood on both FILTER passes."""
+    shift = (
+        np.log(grid.num_samples)
+        if config.compatibility_profile.log_norm_round_trip
+        else 0.0
+    )
+    for i in indices:
+        absorption = _absorber_profile(
+            prepared, config, redshifts[i], grid.nhi_samples[i]
+        )
+        scores[i] = (
+            log_mvnpdf_low_rank(
+                prepared.flux,
+                assembled.mean * absorption,
+                assembled.factor * absorption[:, None],
+                assembled.absorption_variance * absorption**2 + prepared.noise_variance,
+            )
+            - shift
+        )
 
 
 def one_absorber_log_evidence(
@@ -252,39 +276,29 @@ def one_absorber_log_evidence(
 
     .. math::
 
-        p(D \\mid 1) \\approx \\frac{1}{N} \\sum_i
+        p(D \\mid 1) \\approx \\frac{1}{m} \\sum_{i=1}^{m}
             p(D \\mid z_i, N_{\\mathrm{HI},i})
 
-    computed in log space with the reference's exact bookkeeping: each sample
-    likelihood carries ``- log N``, and the estimator adds ``+ log N`` back after
-    the log-mean-exp.
+    Here :math:`m` counts the evaluated grid points. The reference profile subtracts
+    the log of the full grid size from each log likelihood and restores it
+    after the log-mean-exp. The clean profile averages unshifted scores.
 
     Parameters
     ----------
     mode
-        None takes the mode from :attr:`Config.evidence_mode`. Production
-        presets use the full configured grid. Passing a mode explicitly
-        overrides the configuration, as in the reference-parity tests.
-        "exact" evaluates all num_samples grid points.
-        "filter" evaluates only the first :func:`coarse_scan_size` of them. For
-        the one-absorber evidence that is the whole of what the reference's
-        FILTER=1 path does: its adaptive region-A machinery selects a
-        high-likelihood subset for refinement, but the reference's "FILTER fix
-        #5" then discards those refined samples when forming the 1-absorber
-        evidence and uses the coarse scan alone. The refinement only reaches the
-        multi-absorber evidences, so at k = 1 FILTER is not an adaptive
-        approximation at all: it is the same estimator on a fixed prefix of the
-        QMC sequence. Note the normalisation: the log(N) in the round trip stays
-        the full sample count even when only a prefix is evaluated, exactly as
-        the reference does it.
+        None takes the mode from :attr:`Config.evidence_mode`. The default
+        ``"exact"`` uses all grid points. This function's ``"filter"`` pass
+        uses the uniform prefix returned by :func:`coarse_scan_size`. The
+        multi-absorber Finder may subsequently score more M1 proposals for
+        locating candidates. Its M1 evidence still uses the prefix except
+        when empty-region fallthrough recomputes it on the full grid.
 
     Returns
     -------
     float or tuple
-        The log evidence, or a pair of the log evidence and the per-sample log
-        likelihoods when ``return_samples`` is set. In filter mode the
-        un-evaluated tail of that array is NaN, so a caller can see what was and
-        was not computed. The per-sample array is not retained by default.
+        The log evidence, or a pair of the log evidence and sample log
+        likelihoods in the selected arithmetic profile. With ``return_samples``
+        and ``mode="filter"``, positions beyond this pass's prefix contain NaN.
     """
     mode = config.evidence_mode if mode is None else mode
     if mode not in ("exact", "filter"):
@@ -301,9 +315,6 @@ def one_absorber_log_evidence(
 
     z_min, z_max = absorber_search_window(prepared, config)
     z_samples = grid.sample_redshifts(z_min, z_max)
-    nhi_samples = grid.nhi_samples
-
-    total_variance_base = prepared.noise_variance
     # A named compatibility behaviour, not a modelling choice: the reference
     # subtracts log(N) from every sample and adds it back after the log-mean-exp.
     # The pair cancels analytically and not in floating point. See
@@ -313,23 +324,21 @@ def one_absorber_log_evidence(
     )
 
     sample_log_likelihoods = np.full(n_samples, np.nan)
-    for i in range(n_evaluated):
-        absorption = _absorber_profile(prepared, config, z_samples[i], nhi_samples[i])
-        sample_log_likelihoods[i] = (
-            log_mvnpdf_low_rank(
-                prepared.flux,
-                assembled.mean * absorption,
-                assembled.factor * absorption[:, None],
-                assembled.absorption_variance * absorption**2 + total_variance_base,
-            )
-            - log_norm
-        )
+    _score_one_absorber_samples(
+        prepared,
+        assembled,
+        grid,
+        config,
+        z_samples,
+        range(n_evaluated),
+        sample_log_likelihoods,
+    )
 
     evaluated = sample_log_likelihoods[:n_evaluated]
     if np.all(np.isnan(evaluated)):
         raise NumericalError("every absorber sample produced a NaN log-likelihood")
 
-    # log-mean-exp over what was evaluated, then undo the per-sample -log(N).
+    # Average the evaluated scores, restoring the shift when it was applied.
     max_log_likelihood = np.nanmax(evaluated)
     probabilities = np.exp(evaluated - max_log_likelihood)
     log_evidence = float(

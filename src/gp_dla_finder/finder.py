@@ -16,21 +16,11 @@ It covers:
   quality policy, evidence mode and the per-spectrum evaluated-sample count.
 
 With two to four absorbers and ``experimental_multi_absorber=True``, the Finder
-evaluates the full-grid model ladder with aligned priors, posteriors and a
-selected multiplicity. The winning components share a catalogue TARGETID.
-The structured output carries every rung. See :mod:`gp_dla_finder.multi`.
-
-It does **not** yet cover:
-
-* **more than four absorbers.** The full-grid ladder supports M0 through M4;
-* **FILTER together with multiple absorbers**, refused for the same reason: the
-  hybrid is neither full-grid M2 evidence nor the reference's multi-absorber
-  FILTER path;
-* **validated point estimates.** The current redshift and column density come
-  from the best evaluated grid point. They are usable for inspection, but not
-  yet reliable enough to quote as science measurements; uncertainty fields stay
-  NaN;
-* multi-absorber early stops beyond the NaN rung.
+evaluates a full-grid or adaptive FILTER ladder. The FILTER path applies the
+configured DESI early-stopping rule. The structured output records every model
+and flags the models with finite evidence. The winning components share a
+catalogue TARGETID. Their redshifts and column densities are the best evaluated
+grid tuple. See :mod:`gp_dla_finder.multi`.
 
 Per-spectrum empirical-Bayes mean-flux fitting **is** implemented -- see
 :mod:`gp_dla_finder.mean_flux`.
@@ -52,6 +42,7 @@ import numpy as np
 from . import __version__
 from ._immutable import deep_freeze
 from .catalogue import (
+    DESI_FILTER_RMS,
     AbsorberRow,
     Catalogue,
     ModelRow,
@@ -74,8 +65,8 @@ from .model import GPModel, load_model
 from .multi import (
     RNG_ALGORITHM,
     ModelLadder,
-    multi_absorber_rungs,
-    seeded_resampler,
+    desi_local_rms,
+    fit_multi_absorber_ladder,
 )
 from .performance import warn_once_about_blas_threads
 from .prior import AbsorberPrior, load_prior
@@ -100,14 +91,22 @@ def _input_digest(*arrays) -> str:
     return hashlib.sha256(digests.encode("ascii")).hexdigest()
 
 
+def _desi_band_snr(spectrum: Spectrum, low: float, high: float) -> float:
+    """Mean flux times sqrt(ivar) in the writer's inclusive rest-frame band."""
+    rest = spectrum.rest_wavelength
+    use = (rest >= low) & (rest <= high) & (spectrum.ivar > 0)
+    if not use.any():
+        return float("nan")
+    return float(np.mean(spectrum.flux[use] * np.sqrt(spectrum.ivar[use])))
+
+
 @dataclass(frozen=True)
 class AbsorberCandidate:
     """One absorber candidate: an evaluated grid point, not a detection.
 
-    A completed result carries a candidate whenever the evidence path evaluated
-    the absorber model, including spectra whose absorber posterior is far below
-    a useful threshold. It is where that model fits best, which is still a
-    well-defined place in a spectrum with no absorber.
+    A one-absorber comparison records its best evaluated grid point, including
+    spectra whose absorber posterior is small. A multi-absorber FILTER ladder
+    records the components of the winning model. A winning null has none.
 
     In other words, ``len(result.absorber_candidates) == 1`` means "the
     search ran", not "a DLA was found". Whether a candidate is a detection is a
@@ -125,7 +124,7 @@ class AbsorberCandidate:
     #: Absorber count of the model that produced this candidate (1–4).
     #: An M0 result can retain the best M1 candidate for diagnostics.
     model: int = 1
-    #: Uncertainties, if a validated estimator ever supplies them. NaN for now.
+    #: DESI reference FILTER local M1 widths when selected, otherwise NaN.
     z_abs_err: float = float("nan")
     log_nhi_err: float = float("nan")
     #: Geometry of usable likelihood pixels around this component’s Lyman edge.
@@ -169,20 +168,13 @@ class Result:
     #: Model evidences. NaN unless the status is ``completed``.
     log_evidence_null: float = float("nan")
     log_evidence_absorber: float = float("nan")
-    #: Two-model posterior of at least one absorber, under the named prior.
-    #: Posterior probability of AT LEAST ONE absorber.
-    #:
-    #: On an M2 run this is the multi-model value, summed over the completed
-    #: absorber models. On a null-versus-one run it is the two-model value.
-    #: One number, one meaning -- previously the ladder and this field could
-    #: disagree, and ``detected()`` silently used the two-model one.
+    #: Posterior probability of at least one absorber. With a model ladder,
+    #: sum the probabilities of its finite absorber rungs; otherwise use M0/M1.
     p_absorber: float = float("nan")
     p_null: float = float("nan")
     #: The two-model M0/M1 posterior, kept for legacy comparability.
     #:
-    #: Equal to :attr:`p_absorber` when only M0 and M1 were evaluated. On an M2
-    #: run it is the value the OLD two-model calculation would have given, and
-    #: it is never used for selection or detection.
+    #: Uses the binary prior and M0/M1 evidences even on multi-absorber runs.
     legacy_two_model_p_absorber: float = float("nan")
     #: log posterior of the one-absorber model. Carried independently of
     #: ``p_absorber``: the reference treats them as different quantities.
@@ -193,16 +185,11 @@ class Result:
     #: This describes the evidence fields *above*, which a later refinement stage
     #: may replace.
     evidence_mode: str = ""
+    #: Number of samples in the M1 evidence integral.
     n_evaluated: int = 0
 
     # --- the screening stage, recorded independently of the final evidence ---
     #
-    # Stored, not derived. Deriving it from the evidence fields
-    # at catalogue-write time meant a future full-grid refinement -- which
-    # rewrites those fields and the mode -- would erase the record of what
-    # screening actually said, and a screened non-detection with no absorber row
-    # had nowhere to carry it at all.
-    #:
     #: FILTER-prefix log Bayes factor, absorber over null. A ranking statistic:
     #: not a probability, not an evidence. NaN means **no screening stage ran**,
     #: never "screened and scored zero".
@@ -217,7 +204,8 @@ class Result:
     quality_fraction: float = float("nan")
 
     provenance: Mapping[str, object] = field(default_factory=dict)
-    #: Number of evaluated M1 redshifts whose edge has usable pixels on both sides.
+    #: M1 evidence samples with usable pixels on both sides of the edge.
+    #: Excludes extra FILTER proposals scored only for parameter selection.
     n_lls_edges_bracketed: int | None = None
     #: False for an evidence-only refinement with no full-grid candidate information.
     candidate_diagnostics_available: bool = True
@@ -318,6 +306,10 @@ class Result:
                 screening_n_evaluated=self.screening_n_evaluated,
                 screening_log_evidence_null=self.screening_log_evidence_null,
                 screening_log_evidence_absorber=self.screening_log_evidence_absorber,
+            )
+        if self.ladder is not None:
+            raise ValueError(
+                "multi-absorber refinement needs full_result with the exact ladder"
             )
         if any(v is None for v in scalars):
             raise TypeError(
@@ -555,24 +547,16 @@ class Finder:
 
     @staticmethod
     def _check_multi_absorber_support(config: Config) -> None:
-        """Validate the implemented full-grid multiplicities and experimental opt-in."""
+        """Validate the supported search depths and experimental opt-in."""
         if config.max_absorbers > 4:
             raise NotImplementedError(
                 f"max_absorbers={config.max_absorbers} exceeds the M0 through M4 ladder"
-            )
-        if config.max_absorbers >= 2 and config.filter_low_likelihood:
-            raise NotImplementedError(
-                "FILTER is not supported with max_absorbers >= 2. The "
-                "one-absorber proposal would cover only the evaluated prefix "
-                "while the higher absorber-count models require a full-grid "
-                "proposal in this path. Use the full grid "
-                "(filter_low_likelihood=False) or max_absorbers=1."
             )
         if config.max_absorbers >= 2 and not config.experimental_multi_absorber:
             raise ExperimentalFeatureNotEnabled(
                 "max_absorbers >= 2 needs experimental_multi_absorber=True as "
                 "well.\n\n"
-                "The experimental full-grid search supports two through four "
+                "The experimental search supports two through four "
                 "absorbers. A 60-spectrum benchmark using legacy M2 convolution "
                 "recovered the correct multiplicity about 80% of the time, with "
                 "lower recovery for close pairs and low signal.\n\n"
@@ -598,6 +582,17 @@ class Finder:
         backend = dict(backend_provenance(self.config.voigt_backend))
         features = ["multi_absorber"] if self.config.experimental_multi_absorber else []
         continuum = {}
+        if self.config.max_absorbers >= 2 and self.config.filter_low_likelihood:
+            features.append("desi_adaptive_filter")
+            continuum["early_stop_mode"] = self.config.early_stop_mode
+            continuum["n_evaluated_configured"] = (
+                self.config.num_samples
+                if self.config.filter_empty_mask_fallthrough
+                else coarse_scan_size(self.config)
+            )
+        if self.config.uses_desi_filter_rms:
+            features.append(DESI_FILTER_RMS)
+            continuum["parameter_error_method"] = DESI_FILTER_RMS
         if self.config.max_absorbers >= 2 and self.config.broadening:
             order = self.config.resolved_multi_absorber_convolution
             continuum["multi_absorber_convolution"] = order
@@ -705,7 +700,11 @@ class Finder:
             spectrum_digest = _input_digest(
                 spectrum.wavelength, spectrum.flux, spectrum.ivar, spectrum.mask
             )
-            return self._score(prepared, targetid, quality_fraction, spectrum_digest)
+            metadata: dict[str, object] = {"spectrum_digest": spectrum_digest}
+            if self.config.uses_desi_filter_rms:
+                metadata["snr_forest"] = _desi_band_snr(spectrum, 1040, 1205)
+                metadata["snr_redside"] = _desi_band_snr(spectrum, 1420, 1480)
+            return self._score(prepared, targetid, quality_fraction, metadata)
         except (NumericalError, SpectrumError, np.linalg.LinAlgError) as exc:
             return self._failed(
                 targetid,
@@ -721,7 +720,7 @@ class Finder:
         prepared: PreparedSpectrum,
         targetid: int,
         quality_fraction: float,
-        spectrum_digest: str,
+        input_provenance: Mapping[str, object],
     ) -> Result:
         config, grid = self.config, self.grid
 
@@ -750,6 +749,8 @@ class Finder:
         n_evaluated = (
             coarse_scan_size(config) if mode == "filter" else config.num_samples
         )
+        screening_n = n_evaluated if mode == "filter" else 0
+        screening_log_one = log_z_one if mode == "filter" else float("nan")
 
         # Two-model posterior under the named prior. Computed here rather than
         # inside the evidence path, because it depends on the prior and the
@@ -761,26 +762,20 @@ class Finder:
             prepared.z_qso, config.prior_z_qso_increase
         )
         if config.max_absorbers >= 2:
-            evidences = [log_z_null, log_z_one] + [float("nan")] * (
-                config.max_absorbers - 1
+            priors = self.prior.log_priors(
+                prepared.z_qso, config.max_absorbers, config.prior_z_qso_increase
             )
-            rungs = multi_absorber_rungs(
+            ladder, best_indices, n_evaluated = fit_multi_absorber_ladder(
                 prepared,
                 assembled,
                 grid,
                 config,
-                one_absorber_samples=samples,
-                resampler=seeded_resampler(config.seed),
-                max_absorbers=config.max_absorbers,
+                log_z_null,
+                log_z_one,
+                samples,
+                (log_prior_null, *priors),
             )
-            for k, (evidence, scores, indices) in enumerate(rungs, start=2):
-                evidences[k] = evidence
-                if np.isfinite(evidence):
-                    best_indices[k] = indices[:, np.nanargmax(scores)].copy()
-            priors = self.prior.log_priors(
-                prepared.z_qso, config.max_absorbers, config.prior_z_qso_increase
-            )
-            ladder = ModelLadder(tuple(evidences), (log_prior_null, *priors))
+            log_z_one = ladder.log_evidences[1]
 
         joint = np.array([log_prior_null + log_z_null, log_prior_one + log_z_one])
         shifted = joint - joint.max()
@@ -792,9 +787,8 @@ class Finder:
             logp_absorber = float(np.log(p_absorber))
             logp_null = float(np.log(p_null))
 
-        # The best evaluated grid point. NOT a MAP estimate, and NOT a detection:
-        # this is populated whenever anything was evaluated, however low the
-        # posterior. See AbsorberCandidate.
+        # Use the winning grid tuple for parameter selection. A multi-absorber
+        # FILTER run with a winning null has no candidates.
         candidates: list[AbsorberCandidate] = []
         n_lls_edges_bracketed = None
         finite = np.isfinite(samples)
@@ -804,6 +798,8 @@ class Finder:
             best = int(np.nanargmax(np.where(finite, samples, -np.inf)))
             selected = ladder.selected_model if ladder is not None else 1
             indices = best_indices[selected] if selected >= 2 else [best]
+            if mode == "filter" and selected == 0:
+                indices = ()
             if config.include_lyman_limit:
                 edges = LLS_EDGE_ANGSTROM * (1.0 + z_samples)
                 first, last = prepared.wavelength[[0, -1]]
@@ -824,6 +820,14 @@ class Finder:
                         lls_edge_coverage=coverage,
                     )
                 )
+            if candidates and config.uses_desi_filter_rms:
+                widths = desi_local_rms(
+                    z_samples, grid.log_nhi_samples, samples, indices
+                )
+                candidates = [
+                    replace(c, z_abs_err=float(dz), log_nhi_err=float(dn))
+                    for c, (dz, dn) in zip(candidates, widths, strict=True)
+                ]
 
         screened = mode == "filter"
 
@@ -834,10 +838,10 @@ class Finder:
             mean_flux=mean_flux,
             ladder=ladder,
             absorber_candidates=candidates,
-            screening_score=float(log_z_one - log_z_null) if screened else float("nan"),
-            screening_n_evaluated=n_evaluated if screened else 0,
+            screening_score=float(screening_log_one - log_z_null),
+            screening_n_evaluated=screening_n,
             screening_log_evidence_null=log_z_null if screened else float("nan"),
-            screening_log_evidence_absorber=(log_z_one if screened else float("nan")),
+            screening_log_evidence_absorber=screening_log_one,
             log_evidence_null=log_z_null,
             log_evidence_absorber=log_z_one,
             p_absorber=(ladder.p_absorber if ladder is not None else p_absorber),
@@ -851,7 +855,7 @@ class Finder:
             quality_fraction=quality_fraction,
             provenance={
                 **self._provenance(mode, n_evaluated, mean_flux=mean_flux),
-                "spectrum_digest": spectrum_digest,
+                **input_provenance,
             },
             n_lls_edges_bracketed=n_lls_edges_bracketed,
         )
@@ -860,31 +864,10 @@ class Finder:
 def screening_score(result: Result) -> float:
     """The stored FILTER screening statistic, or NaN if no screening ran.
 
-    Reads :attr:`Result.screening_score`. It used to *derive* the value from the
-    result's current evidence fields, which broke in two ways the two-stage
-    workflow would have hit immediately: a refinement stage
-    rewrites those fields and the mode, so the derivation returned NaN for a
-    spectrum that certainly had been screened; and a screened non-detection has
-    no absorber row to carry it.
-
-    **Definition.** The log Bayes factor -- one-absorber over null -- computed
-    from the FILTER prefix estimate. It is a *ranking* statistic: larger means
-    the one-absorber model fits better on the samples that were evaluated. It is
-    deliberately **not a probability and not an evidence**, which is why the
-    column is named ``GPDLF_SCREENING_SCORE`` rather than anything resembling
-    ``P_`` or ``LOGZ_``.
-
-    **Why it is not redundant with the row's log Bayes factor.** The two are
-    currently equal because FILTER evidence columns contain the prefix values.
-    A future two-stage workflow can refine candidates near a decision boundary
-    on the full grid while retaining this value from the screening stage. The
-    catalog can then record both stages.
-
-    **NaN in full-grid mode**, because there was no screening stage. A NaN here
-    means "not screened", never "screened and scored zero".
-
-    Populated only for completed results; a failed one has no evidences to
-    combine.
+    The screening stage records ln Z(M1) minus ln Z(M0) using its initial
+    prefix. Larger scores favour M1 on those samples. A full-grid fallback or
+    :meth:`Result.refined` can replace the final evidence while preserving
+    that screening score. Runs without screening return NaN.
     """
     return float(result.screening_score)
 
@@ -932,6 +915,15 @@ def _check_run_provenance(results: Sequence[Result]) -> Mapping[str, object]:
 
     seen: dict[str, set] = {}
     for result in results:
+        method = result.provenance.get("parameter_error_method", _ABSENT)
+        flags = str(result.provenance.get("experimental", "")).split(",")
+        if (DESI_FILTER_RMS in flags) != (method == DESI_FILTER_RMS):
+            raise ValueError(
+                "parameter_error_method and the DESI RMS provenance flag disagree"
+            )
+        # A legacy Result may carry no provenance at all. It still cannot share
+        # one file-wide error convention with a row carrying the new method.
+        seen.setdefault("parameter_error_method", set()).add(method)
         if not result.provenance:
             continue
         for field_name in RUN_DEFINING_PROVENANCE:
@@ -956,7 +948,10 @@ def _check_run_provenance(results: Sequence[Result]) -> Mapping[str, object]:
 
 
 def results_to_catalogue(
-    results: Sequence[Result], *, detection_threshold: float
+    results: Sequence[Result],
+    *,
+    detection_threshold: float,
+    sky_coordinates: Mapping[int, tuple[float, float]] | None = None,
 ) -> Catalogue:
     """Turn results into the catalogue model the FITS writers consume.
 
@@ -969,6 +964,8 @@ def results_to_catalogue(
 
     All results must agree on :data:`RUN_DEFINING_PROVENANCE`; see
     :func:`_check_run_provenance`.
+    Supply survey RA and DEC in degrees by TARGETID through ``sky_coordinates``.
+    Unspecified coordinates are written as NaN.
     """
     if not 0.0 <= detection_threshold <= 1.0:
         raise ValueError(
@@ -1000,10 +997,15 @@ def results_to_catalogue(
             result.absorber_candidates
         )
         rows = result.absorber_candidates if detected else ()
+        ra, dec = (sky_coordinates or {}).get(
+            result.targetid, (float("nan"), float("nan"))
+        )
 
         spectra.append(
             SpectrumRow(
                 targetid=result.targetid,
+                ra=ra,
+                dec=dec,
                 z_qso=result.z_qso,
                 status=result.status,
                 reason=result.reason,
@@ -1087,6 +1089,10 @@ def results_to_catalogue(
             absorbers.append(
                 AbsorberRow(
                     targetid=result.targetid,
+                    ra=ra,
+                    dec=dec,
+                    snr_forest=result.provenance.get("snr_forest", float("nan")),
+                    snr_redside=result.provenance.get("snr_redside", float("nan")),
                     dlaid=reference_dlaid(result.targetid, index),
                     z_qso=result.z_qso,
                     z_dla=candidate.grid_z_abs,
@@ -1120,7 +1126,9 @@ def results_to_catalogue(
             "GPDLF_CONFIG_DIGEST": provenance.get("config_digest", ""),
             "GPDLF_EVIDENCE_MODE": provenance.get("evidence_mode", ""),
             "GPDLF_NUM_SAMPLES": provenance.get("num_samples", 0),
-            "GPDLF_N_EVALUATED_CONFIGURED": provenance.get("n_evaluated", 0),
+            "GPDLF_N_EVALUATED_CONFIGURED": provenance.get(
+                "n_evaluated_configured", provenance.get("n_evaluated", 0)
+            ),
             "GPDLF_MAX_DLAS": int(provenance.get("max_absorbers", 1)),
             "GPDLF_SAMPLE_GRID": provenance.get("sample_grid", ""),
             "GPDLF_MODEL": provenance.get("model", ""),

@@ -25,16 +25,16 @@ The output is **strict RFC 8259**: every non-finite number is written as
 value cannot silently reintroduce a bare ``NaN`` or ``Infinity`` literal. Any
 JSON parser reads these files, not only Python's.
 
-``null`` on its own would lose something, so it does not carry the meaning
-alone. Each model states whether it ran:
+Read the Finder's posterior beside the evaluation flag and log evidence.
+Its ladder normalises finite log joints and assigns zero weight to a rung
+that produced no finite evidence. For example:
 
 .. code-block:: text
 
-    evaluated = false, posterior = null   # the rung was never evaluated
-    evaluated = true,  posterior = 0.0    # evaluated, and its posterior is zero
+    evaluated = false, log_evidence = null,  posterior = 0.0
+    evaluated = true,  log_evidence = -950.0, posterior = 0.0
 
-That is the distinction the ladder exists to record, and ``evaluated`` is what
-records it. A ``null`` says only "no number here".
+An externally supplied non-finite posterior is also serialised as ``null``.
 """
 
 from __future__ import annotations
@@ -150,7 +150,7 @@ def structured_payload(catalogue: Catalogue) -> dict:
                 "model_label": f"M{absorber.model_index}",
                 "z_dla": _json_number(absorber.z_dla),
                 "nhi": _json_number(absorber.nhi),
-                # NaN until a validated estimator supplies one, so null here.
+                # DESI FILTER may supply local M1 RMS widths. Missing widths are null.
                 "z_dla_err": _json_number(absorber.z_dla_err),
                 "nhi_err": _json_number(absorber.nhi_err),
                 "p_dla": _json_number(absorber.p_dla),
