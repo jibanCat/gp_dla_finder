@@ -1,0 +1,88 @@
+{
+  "paper_table": "https://arxiv.org/pdf/2009.03322#page=8",
+  "sdss_run2d": "v5_13_0",
+  "model": "eboss_dr16q_minus_dr12q",
+  "grid": "pw14_172_225_10000",
+  "rest_window_A": [
+    850.75,
+    1250
+  ],
+  "num_lines": 3,
+  "lsf_kernel": "boss-r2000-7tap",
+  "continuum_profile": "stobbe-hi-1s-v2",
+  "continuum_rest_edge_A": 911.7534634163922,
+  "cases": {
+    "spec-10228-58223-0625": {
+      "input_sha256": "1c62c5613825e9edc0cd597382afc5355c190354113f90f760ffa68ad5da9aaf",
+      "z_qso": 3.598,
+      "paper_z_lls": 3.356,
+      "usable_pixels": 1664,
+      "lines": {
+        "best_z": 3.323993800793543,
+        "best_log_nhi": 20.237471068571942,
+        "lnZ_M1": -1417.2213142292305,
+        "lnZ_null": -1452.2154668250616,
+        "ln_BF_M1_over_null": 34.99415259583111,
+        "coverage_at_best_z": null,
+        "n_edges_bracketed": null,
+        "n_evaluated": 10000,
+        "fitted_tau_0": 0.00246,
+        "config_digest": "1ed69972e48cd396"
+      },
+      "lines_and_edge": {
+        "best_z": 3.323993800793543,
+        "best_log_nhi": 20.237471068571942,
+        "lnZ_M1": -1414.8831803657795,
+        "lnZ_null": -1452.2154668250616,
+        "ln_BF_M1_over_null": 37.33228645928216,
+        "coverage_at_best_z": "both_sides",
+        "n_edges_bracketed": 2633,
+        "n_evaluated": 10000,
+        "fitted_tau_0": 0.00246,
+        "config_digest": "be09172359f2cab4"
+      },
+      "delta_lnZ_edge_minus_lines": 2.3381338634510485,
+      "at_paper_redshift": {
+        "observed_edge_A": 3971.598086641804,
+        "usable_blue_pixels": 66,
+        "usable_blue_rest_range_A": [
+          898.074164483993,
+          911.6165660307123
+        ],
+        "usable_within_50A_blue": 55,
+        "usable_within_50A_red": 54
+      }
+    },
+    "spec-10228-58223-0374": {
+      "input_sha256": "e29102f3f1e7592112f1efd30573238485175e35f39e43b5ab9046930a315cff",
+      "z_qso": 3.757,
+      "paper_z_lls": null,
+      "usable_pixels": 1663,
+      "lines": {
+        "best_z": 2.9358842362754904,
+        "best_log_nhi": 21.635508678649817,
+        "lnZ_M1": -1423.8368707842856,
+        "lnZ_null": -1439.0315216049416,
+        "ln_BF_M1_over_null": 15.19465082065608,
+        "coverage_at_best_z": null,
+        "n_edges_bracketed": null,
+        "n_evaluated": 10000,
+        "fitted_tau_0": 0.0036899999999999997,
+        "config_digest": "1ed69972e48cd396"
+      },
+      "lines_and_edge": {
+        "best_z": 2.9358842362754904,
+        "best_log_nhi": 21.635508678649817,
+        "lnZ_M1": -1423.836869189372,
+        "lnZ_null": -1439.0315216049416,
+        "ln_BF_M1_over_null": 15.194652415569635,
+        "coverage_at_best_z": "red_only",
+        "n_edges_bracketed": 2630,
+        "n_evaluated": 10000,
+        "fitted_tau_0": 0.0036899999999999997,
+        "config_digest": "be09172359f2cab4"
+      },
+      "delta_lnZ_edge_minus_lines": 1.594913555891253e-06
+    }
+  }
+}

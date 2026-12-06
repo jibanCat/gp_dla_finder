@@ -208,7 +208,7 @@ def _absorber_profile(
     z_abs: float,
     nhi: float,
 ) -> np.ndarray:
-    """Voigt absorption on the kept pixels, via the padded grid."""
+    """Line and optional continuum transmission at the likelihood pixels."""
     wavelengths = (
         prepared.padded_wavelength if config.broadening else prepared.window_wavelength
     )
@@ -220,6 +220,7 @@ def _absorber_profile(
         kernel=config.lsf_kernel,
         broadening=config.broadening,
         backend=config.voigt_backend,
+        include_lyman_limit=config.include_lyman_limit,
     )
     return absorption[prepared.mask_in_window]
 
