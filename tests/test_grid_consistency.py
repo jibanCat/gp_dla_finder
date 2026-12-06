@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from gp_dla_finder import Config, load_sample_grid
-from gp_dla_finder.finder import Finder, SampleGridMismatch
+from gp_dla_finder.finder import Finder, SampleGridMismatch, results_to_catalogue
 from gp_dla_finder.samples import REQUIRED_GRID_METADATA
 from synthetic import make_spectrum
 
@@ -208,6 +208,60 @@ def test_refinement_requires_the_same_spectrum_and_model(custom_grid):
             replace(screened, provenance=provenance).refined(
                 full_result=replace(exact, provenance=provenance)
             )
+
+
+def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
+    """A FITS run must identify the calibration that supplied the final evidence."""
+    grid = load_sample_grid(path=custom_grid)
+    config = Config.desi_y3(
+        max_absorbers=1,
+        include_lyman_limit=True,
+        enable_tau_eb=False,
+        sample_grid=grid.name,
+        num_samples=grid.num_samples,
+        log_nhi_range=grid.declared_support,
+        filter_n_initial_floor=16,
+    )
+    spectrum = make_spectrum()
+    finder = _finder(config, grid=grid)
+    exact = finder.run(spectrum)
+    screened = _finder(
+        config.replace(filter_low_likelihood=True), grid=grid, model=finder.model
+    ).run(spectrum)
+    fields = (
+        "log_evidence_null",
+        "log_evidence_absorber",
+        "p_absorber",
+        "p_null",
+        "logp_absorber",
+        "logp_null",
+        "n_evaluated",
+    )
+    scalars = {key: getattr(exact, key) for key in fields}
+    refined = screened.refined(provenance=exact.provenance, **scalars)
+    assert refined.provenance == exact.provenance
+    assert all(getattr(refined, key) == value for key, value in scalars.items())
+    assert refined.screening_score == screened.screening_score
+    assert not refined.candidate_diagnostics_available
+    catalogue = results_to_catalogue([refined], detection_threshold=1.0)
+    assert catalogue.run["GPDLF_EXPERIMENTAL"] == exact.provenance["lyman_continuum"]
+
+    with pytest.raises(ValueError, match="exact run's provenance"):
+        screened.refined(**scalars)
+    with pytest.raises(ValueError, match="exact run's provenance"):
+        screened.refined(provenance=screened.provenance, **scalars)
+    old_calibration = dict(
+        exact.provenance,
+        lyman_continuum="stobbe-hi-1s-v1",
+        lls_edge_angstrom=911.7641,
+        experimental="stobbe-hi-1s-v1",
+    )
+    with pytest.raises(ValueError, match="lyman_continuum"):
+        screened.refined(provenance=old_calibration, **scalars)
+    incomplete = dict(exact.provenance)
+    del incomplete["spectrum_digest"]
+    with pytest.raises(ValueError, match="spectrum_digest"):
+        screened.refined(provenance=incomplete, **scalars)
 
 
 def test_a_grid_the_configuration_does_not_name_is_refused(custom_grid):

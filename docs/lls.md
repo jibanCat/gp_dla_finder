@@ -194,6 +194,11 @@ The per-candidate flag and per-spectrum count are available on the Python
 configuration digest includes the profile version. Earlier `stobbe-hi-1s-v1`
 results used the 911.7641 Å edge.
 
+To attach a full-grid fit to a FILTER result, use
+`screened.refined(full_result=exact)`. A scalar-only continuum refinement
+also accepts the exact run's evidence fields with `provenance=exact.provenance`.
+The two stages must identify the same spectrum, assets and continuum calibration.
+
 ## Two SDSS DR16 sightlines
 
 Table 1 of Fumagalli et al. lists a positive sightline and a clear sightline on

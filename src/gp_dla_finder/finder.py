@@ -251,6 +251,27 @@ class Result:
         """Whether a FILTER screening stage ran for this spectrum."""
         return not np.isnan(self.screening_score)
 
+    def _check_refinement_identity(self, other: Mapping[str, object]) -> None:
+        keys = (
+            "model",
+            "prior",
+            "sample_grid",
+            "refinement_config_digest",
+            "asset_digest",
+            "spectrum_digest",
+        )
+        if "lyman_continuum" in self.provenance or "lyman_continuum" in other:
+            keys += (
+                "lyman_continuum",
+                "lls_edge_angstrom",
+                "lls_threshold_cm2",
+                "experimental",
+            )
+        for key in keys:
+            value = self.provenance.get(key)
+            if not value or value != other.get(key):
+                raise ValueError(f"screened and full results disagree on {key}")
+
     def refined(
         self,
         *,
@@ -269,6 +290,8 @@ class Result:
         A complete Finder result supplies full-grid candidates, edge counts,
         posterior fields and provenance. The legacy scalar form records only
         final evidence and probabilities; its full-grid diagnostics are unknown.
+        For continuum fits, pass the exact run's provenance with scalar values
+        so the catalogue records the calibration used by both stages.
         """
         scalars = (
             log_evidence_null,
@@ -296,17 +319,7 @@ class Result:
                 raise ValueError(
                     "the screened and full results have different sightlines"
                 )
-            for key in (
-                "model",
-                "prior",
-                "sample_grid",
-                "refinement_config_digest",
-                "asset_digest",
-                "spectrum_digest",
-            ):
-                value = self.provenance.get(key)
-                if not value or value != full_result.provenance.get(key):
-                    raise ValueError(f"screened and full results disagree on {key}")
+            self._check_refinement_identity(full_result.provenance)
             return replace(
                 full_result,
                 screening_score=self.screening_score,
@@ -318,6 +331,19 @@ class Result:
             raise TypeError(
                 "scalar refinement requires all seven evidence and count fields"
             )
+        if "lyman_continuum" in self.provenance or "lyman_continuum" in (
+            provenance or {}
+        ):
+            if (
+                provenance is None
+                or provenance.get("evidence_mode") != "exact"
+                or provenance.get("n_evaluated") != n_evaluated
+                or not provenance.get("config_digest")
+            ):
+                raise ValueError(
+                    "scalar continuum refinement requires the exact run's provenance"
+                )
+            self._check_refinement_identity(provenance)
         final_provenance = dict(
             provenance if provenance is not None else self.provenance
         )
