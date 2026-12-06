@@ -173,6 +173,8 @@ python -m parity.public_desi_benchmark --whole-node --backend a100 --workers 4 -
 ```
 
 The CPU commands each use one CPU node with 128 physical cores and 256 hardware
-threads. The GPU command uses one node with four A100s. A local run reports
+threads. Repeat both CPU runs with `--backend torch-cpu` and fresh output
+directories to compare the backends at the same worker counts.
+The GPU command uses one node with four A100s. A local run reports
 spectra per host-hour. Each rate describes this frozen workload mix.
 [Perlmutter architecture](https://docs.nersc.gov/systems/perlmutter/architecture/)

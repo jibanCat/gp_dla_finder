@@ -67,10 +67,9 @@ machine we tested, four threads were fastest, and one thread was 44% slower.
 **Many spectra in parallel.** Start with one BLAS thread per worker. Giving every
 worker a larger pool can oversubscribe the machine.
 
-We have **not** measured the multi-worker case in this project. The recommendation
-is a practical starting point based on how processes compete for cores. The
-sixfold slowdown above came from a single process whose BLAS pool covered the
-host. It was not a measurement of multi-worker oversubscription.
+The BLAS thread sweep measured one process. Its sixfold slowdown occurred when
+that process's BLAS pool covered the host. The public DR1 benchmark in
+`parity/README.md` measures multiple workers with one BLAS thread each.
 
 ## Setting it
 

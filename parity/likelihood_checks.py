@@ -288,12 +288,14 @@ def check_sightline(finder, spectrum, targetid, sky, frozen, output_fits):
         zs = finder.grid.sample_redshifts(
             *evidence.absorber_search_window(prepared, config)
         )
-        nhis = np.log10(finder.grid.nhi_samples)
         actual_tuple = []
         for candidate in result.absorber_candidates:
-            matches = np.flatnonzero(
-                (zs == candidate.grid_z_abs) & (nhis == candidate.grid_log_nhi)
-            )
+            # Use the same scalar log10 as Finder when identifying an exact tuple.
+            matches = [
+                i
+                for i in np.flatnonzero(zs == candidate.grid_z_abs)
+                if float(np.log10(finder.grid.nhi_samples[i])) == candidate.grid_log_nhi
+            ]
             actual_tuple.append(int(matches[0]) if len(matches) == 1 else None)
         if actual_tuple != gold["winning_tuple"]:
             issues.append("ordered winning grid tuple")

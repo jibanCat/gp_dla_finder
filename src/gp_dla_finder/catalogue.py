@@ -479,7 +479,6 @@ LIKELIHOOD_RUN_FIELDS = {
 }
 
 RUN_SCHEMA: tuple[Column, ...] = (
-    *LIKELIHOOD_RUN_FIELDS.values(),
     Column("GPDLF_SCHEMA_VERSION", "str", None, "Catalogue schema version."),
     Column("GPDLF_VERSION", "str", None, "Package version."),
     Column(
@@ -565,6 +564,7 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "'numpy.random.RandomState (MT19937)'. Recorded because a different "
         "stream gives different k>=2 evidences from the same seed.",
     ),
+    *LIKELIHOOD_RUN_FIELDS.values(),
 )
 
 

@@ -6,6 +6,7 @@ import sys
 import pytest
 
 from gp_dla_finder import Config
+from gp_dla_finder.catalogue import RUN_SCHEMA
 
 
 @pytest.mark.parametrize(
@@ -58,6 +59,18 @@ def test_only_torch_adds_settings_to_the_digest():
         == 4
     )
     assert cpu.replace(likelihood_backend="scalar").digest == scalar.digest
+
+
+def test_likelihood_fields_follow_the_historical_run_schema():
+    names = [column.name for column in RUN_SCHEMA]
+    assert names[0] == "GPDLF_SCHEMA_VERSION"
+    first_new = names.index("GPDLF_RNG_ALGORITHM") + 1
+    assert names[first_new : first_new + 4] == [
+        "GPDLF_LIKELIHOOD_BACKEND",
+        "GPDLF_LIKELIHOOD_DEVICE",
+        "GPDLF_LIKELIHOOD_DTYPE",
+        "GPDLF_LIKELIHOOD_BATCH_SIZE",
+    ]
 
 
 @pytest.mark.parametrize(
