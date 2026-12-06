@@ -36,7 +36,7 @@ generated spectra described in {doc}`caveats`.
 | `voigt_backend` | **retained** | `numpy` and `libcerf` agree to a measured tolerance |
 | `mode="filter"` | **changed** | A screening approximation; see {doc}`filter` |
 | `lsf_kernel` | **changed** | A different instrument's resolution |
-| `include_lyman_limit=True` | **changed** | Adds H I continuum absorption to a single-absorber fit. See {doc}`lls`. |
+| `include_lyman_limit=True` | **changed** | Adds H I continuum absorption from each fitted absorber. See {doc}`lls`. |
 | A different trained model | **changed** | A different emission prior entirely |
 | A rebuilt N_HI sample grid | **changed** | A different absorber prior |
 | `enable_tau_eb=False` | **changed** | Turns off the per-spectrum mean-flux fit |
@@ -330,37 +330,21 @@ configuration it did not use.
 
 ## How many absorbers to search for
 
-The presets carry `max_absorbers=4`, which is the value the deployed
-configuration declares. This package evaluates M0, M1 and M2 only, so a `Finder`
-built from a bare preset **refuses** rather than quietly stopping at two:
+The named presets declare `max_absorbers=4`. `Finder()` defaults to one
+absorber. Multi-absorber inference requires the full grid and the explicit
+experimental opt-in.
 
 ```python
-Finder(Config.desi_y3())  # NotImplementedError: max_absorbers=4
-Finder(Config.desi_y3(max_absorbers=1))  # the supported default
+Finder(Config.desi_y3(max_absorbers=1))
+finder = Finder(Config.desi_y3_fast(max_absorbers=4, experimental_multi_absorber=True))
 ```
 
-`Finder()` with no argument is `Config.desi_y3(max_absorbers=1)` for this
-reason. If you build the configuration yourself, say what you want:
-
-```python
-config = Config.desi_y3(max_absorbers=1)  # null versus one absorber
-```
-
-The two-absorber path needs a second, separate opt-in:
-
-```python
-config = Config.desi_y3_fast(
-    max_absorbers=2,
-    experimental_multi_absorber=True,
-)
-```
-
-Both settings are required because the two-absorber model is workable in a
-production workflow while its current statistical estimator remains
-experimental. It reproduces the legacy implementation on the surface we tested,
-but it is weak for close pairs and low signal-to-noise spectra. Robust joint
-posterior inference will need an advanced sampler. Read {doc}`caveats` before
-using it in an analysis you intend to publish.
+The default multi-absorber calculation multiplies the intrinsic profiles
+and broadens their product once. `include_lyman_limit` controls the continuum
+opacity. Set `multi_absorber_convolution="legacy"` for historical DESI
+comparisons. See {doc}`lls` for the convolution modes and geometric flags.
+The conditional resampling model needs population calibration for each
+multiplicity and instrument. See {doc}`caveats`.
 
 ## Seeds and reproducibility
 

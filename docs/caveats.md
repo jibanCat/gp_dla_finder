@@ -47,7 +47,7 @@ sampling. HMC alone cannot move between $\mathcal M_1$ and $\mathcal M_2$.
 
 The two-absorber model can run in a production workflow and can write the flat
 DESI-compatible FITS catalogue. The present M2 evidence, however, uses the
-reference pipeline's sequential resampling heuristic. It has reference-fidelity
+reference pipeline's conditional sequential resampling model. It has reference-fidelity
 tests and a bounded injection/recovery study, but it is not yet a generally
 validated posterior method. Close pairs and low-signal pairs are known weak
 cases. This is why the feature is public and usable, but still requires an

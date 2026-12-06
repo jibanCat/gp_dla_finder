@@ -205,10 +205,9 @@ class Config:
     quality_policy: str | None = None
 
     # --- bit compatibility -----------------------------------------------------
-    #: Named compatibility profile; see :mod:`gp_dla_finder.compat`. The default
-    #: reproduces the pinned reference bitwise, including two floating-point
-    #: no-ops it performs. Selecting ``"clean"`` drops them and changes results,
-    #: which is why the profile name travels in result provenance.
+    #: The default arithmetic profile repeats two floating-point operations
+    #: from the pinned reference. Historical multi-absorber comparisons also
+    #: require explicit legacy convolution. See :mod:`gp_dla_finder.compat`.
     compatibility: str = DEFAULT_COMPATIBILITY
 
     # --- provenance ------------------------------------------------------------
@@ -218,14 +217,10 @@ class Config:
     #: raises, so each workflow records the preset it started from.
     #: Use :meth:`desi_y3` or pass ``preset="custom"`` for a custom configuration.
     preset: str = _UNSET
-    #: Opt in to the EXPERIMENTAL two-absorber path.
+    #: Opt in to the experimental full-grid search for two through four absorbers.
     #:
-    #: ``max_absorbers=2`` alone is not enough: this must also be True. Two
-    #: deliberate choices, because the M2 estimator matches the legacy
-    #: implementation on the tested surface but is not a validated close-pair
-    #: method -- it is weak on close pairs and low signal, and its bounded
-    #: benchmark is not a survey calibration. A user should not reach it by
-    #: nudging a number.
+    #: Set this together with ``max_absorbers`` and disable filtering. Recovery
+    #: of close pairs and low-signal absorbers in the M2 benchmark was limited.
     experimental_multi_absorber: bool = False
     #: The named preset this configuration STARTED from, kept even after
     #: scientifically consequential overrides.
@@ -237,12 +232,22 @@ class Config:
     #: canonical ``desi_y3`` and must not claim that name, but it did not come
     #: from nowhere either.
     base_preset: str = ""
-    #: Include the hydrogen ground-state continuum in a single-absorber fit.
+    #: Include the hydrogen ground-state continuum for each fitted absorber.
     include_lyman_limit: bool = False
 
+    #: Instrumental convolution for k >= 2. Auto broadens the product once.
+    #: Historical DESI comparisons explicitly request the legacy order.
+    multi_absorber_convolution: Literal["auto", "joint", "legacy"] = "auto"
+
+    @property
+    def resolved_multi_absorber_convolution(self) -> str:
+        if self.multi_absorber_convolution == "auto":
+            return "joint"
+        return self.multi_absorber_convolution
+
     def __post_init__(self) -> None:
-        if self.include_lyman_limit and self.max_absorbers != 1:
-            raise ValueError("include_lyman_limit requires max_absorbers=1")
+        if self.multi_absorber_convolution not in ("auto", "joint", "legacy"):
+            raise ValueError("multi_absorber_convolution must be auto, joint or legacy")
         if self.preset is _UNSET:
             raise ValueError(
                 "Config requires an explicit preset. Use a named preset, e.g.\n"
@@ -424,6 +429,17 @@ class Config:
             values["lyman_continuum"] = LLS_PROFILE
         else:
             del values["include_lyman_limit"]
+        del values["multi_absorber_convolution"]
+        if self.max_absorbers >= 2 and self.broadening:
+            if self.resolved_multi_absorber_convolution == "joint":
+                values["multi_absorber_convolution"] = "joint"
+        if (
+            self.max_absorbers >= 2
+            and not self.compatibility_profile.log_norm_round_trip
+        ):
+            values["multi_absorber_normalization_version"] = (
+                self.compatibility_profile.version
+            )
         return values
 
     @property

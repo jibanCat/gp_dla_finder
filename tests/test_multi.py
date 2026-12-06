@@ -455,24 +455,19 @@ def test_a_different_seed_moves_the_resampled_rung_only(ladder_finder):
 # --- configured multiplicity must be truthful (correction 4) ------------------
 
 
-def test_a_preset_claiming_more_absorbers_than_we_compute_is_refused():
-    """The deployed preset says four; this path evaluates M0/M1/M2.
-
-    Running it and stopping at two would put max_absorbers=4 in provenance for
-    a calculation that never went past two.
-    """
+def test_a_request_beyond_the_implemented_four_absorber_ladder_is_refused():
     from gp_dla_finder.config import Config
     from gp_dla_finder.finder import Finder
 
     assert Config.desi_y3().max_absorbers == 4
-    with pytest.raises(NotImplementedError, match="max_absorbers=4"):
+    with pytest.raises(NotImplementedError, match="max_absorbers=5"):
         Finder(
-            Config.desi_y3(max_absorbers=4, experimental_multi_absorber=True),
+            Config.desi_y3(max_absorbers=5, experimental_multi_absorber=True),
             warn_about_threads=False,
         )
 
 
-@pytest.mark.parametrize("supported", [1, 2])
+@pytest.mark.parametrize("supported", [1, 2, 3, 4])
 def test_the_supported_multiplicities_are_accepted(supported):
     from gp_dla_finder.config import Config
     from gp_dla_finder.finder import Finder
@@ -669,9 +664,9 @@ def test_the_opt_in_is_recorded_in_provenance(ladder_finder):
     result = ladder_finder.run(
         build({c.name: c for c in CORPUS}["two-separated-dlas"]), targetid=1
     )
-    assert result.provenance["experimental"] == "multi_absorber"
+    assert result.provenance["experimental"] == "multi_absorber,joint_lsf"
     catalogue = results_to_catalogue([result], detection_threshold=0.98)
-    assert catalogue.run["GPDLF_EXPERIMENTAL"] == "multi_absorber"
+    assert catalogue.run["GPDLF_EXPERIMENTAL"] == "multi_absorber,joint_lsf"
 
 
 def test_a_default_run_records_no_experimental_features():

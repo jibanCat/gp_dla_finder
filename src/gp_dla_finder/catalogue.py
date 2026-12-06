@@ -27,8 +27,8 @@ variable-length arrays.
 FITS is the compact catalogue, not the inference record
 -------------------------------------------------------
 The FITS product is the compact summary used by the DESI workflow. The full
-M0/M1/M2 ladder -- priors, evidences, posteriors, the selected model, and which
-rungs were evaluated -- travels in the structured JSON output,
+model ladder (up to M4) -- priors, evidences, posteriors, the selected model,
+and which rungs were evaluated -- travels in the structured JSON output,
 :func:`gp_dla_finder.io.structured.write_structured_results`. The in-memory
 :class:`~gp_dla_finder.finder.Result` keeps the same information either way.
 
@@ -505,20 +505,19 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "GPDLF_MAX_DLAS",
         "int64",
         None,
-        "Maximum absorbers SEARCHED per spectrum: 1 for an ordinary M0/M1 run, "
-        "2 for the experimental M0/M1/M2 ladder. Not the number detected in any "
-        "spectrum -- that is the number of DLACAT rows sharing a TARGETID. "
-        "Read P_DLA with this: P_DLA is P(at least one absorber) summed over "
-        "every absorber model that was searched, so its normalisation depends "
-        "on how deep the ladder went, and nothing else in the file records that.",
+        "Configured search limit per spectrum. A value of 1 compares M0 and M1. "
+        "Values from 2 through 4 specify the depth of the experimental "
+        "full-grid search. "
+        "The number of DLACAT rows sharing a TARGETID gives its detection count. "
+        "P_DLA sums the probability of every evaluated absorber model.",
     ),
     Column(
         "GPDLF_EXPERIMENTAL",
         "str",
         None,
         "Comma-separated experimental features that were enabled, or empty. "
-        "'multi_absorber' means the M0/M1/M2 ladder ran: reference-compatible "
-        "on the tested surface, but not a validated close-pair method.",
+        "'multi_absorber' enables the full-grid ladder up to GPDLF_MAX_DLAS. "
+        "'joint_lsf' broadens the product of intrinsic absorber transmissions.",
     ),
     Column(
         "GPDLF_SEED",
@@ -626,8 +625,7 @@ class AbsorberRow:
     snr_redside: float = float("nan")
     dlaflag: int = 0
     screening_score: float = float("nan")
-    #: Which absorber-count model this candidate belongs to: 1 for the
-    #: one-absorber model, 2 for a member of the best two-absorber pair.
+    #: Absorber count of the model that produced this candidate (1–4).
     #:
     #: **Not a FITS column, deliberately.** The DESI product is flat and stays
     #: flat; membership is implicit there in how many rows share a ``TARGETID``.

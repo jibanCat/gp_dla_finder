@@ -59,7 +59,7 @@ Ho, Bird & Garnett (2021), arXiv:2103.10964.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 from typing import Protocol
 
@@ -87,6 +87,7 @@ __all__ = [
     "gaussian_lsf_kernel",
     "get_backend",
     "voigt_absorption",
+    "multi_absorber_transmission",
 ]
 
 # --------------------------------------------------------------------------------
@@ -927,3 +928,70 @@ def voigt_absorption(
     if broadening:
         return np.convolve(transmission, lsf_kernel(kernel), "valid")
     return transmission
+
+
+def _compose_transmissions(
+    profiles: Iterable[np.ndarray], *, joint_kernel: np.ndarray | None
+) -> np.ndarray:
+    profiles = iter(profiles)
+    total = next(profiles).copy()
+    for profile in profiles:
+        total *= profile
+    return (
+        np.convolve(total, joint_kernel, "valid") if joint_kernel is not None else total
+    )
+
+
+def multi_absorber_transmission(
+    wavelengths: np.ndarray,
+    nhis: np.ndarray,
+    redshifts: np.ndarray,
+    num_lines: int = 3,
+    *,
+    kernel: str = PRODUCTION_KERNEL,
+    broadening: bool = True,
+    backend: str = "numpy",
+    include_lyman_limit: bool = False,
+    convolution: str = "joint",
+) -> np.ndarray:
+    """Transmission of several foreground H I screens on a common wavelength grid.
+
+    Optical depths add before detection: multiply intrinsic line and bound-free
+    transmissions, then average the product with the line-spread function. With
+    a locally constant incident flux the observed transmission is K * product(T).
+    An instrument acting on a structured incident spectrum instead measures
+    K * (F * product(T)); the Finder retains its existing pixel-space GP model.
+    The legacy comparison averages each transmission separately. For two screens
+    the difference (joint minus legacy) is their kernel-weighted covariance.
+
+    Ho, Bird & Garnett (2020), Eq. 40, gives the product of H I screens:
+    https://arxiv.org/html/2003.11036. Bolton & Schlegel (2010), Eq. 16,
+    applies the instrumental resolution operator to the incident spectrum:
+    https://doi.org/10.1086/651008.
+
+    The wavelength padding and output shape follow :func:`voigt_absorption`.
+    Columns are linear (cm^-2) and correspond one-to-one with absorber redshifts.
+    """
+    columns = np.atleast_1d(np.asarray(nhis, dtype=float))
+    zs = np.atleast_1d(np.asarray(redshifts, dtype=float))
+    if columns.ndim != 1 or zs.shape != columns.shape or not columns.size:
+        raise ValueError("nhis and redshifts must be nonempty vectors of equal length")
+    if convolution not in ("joint", "legacy"):
+        raise ValueError("convolution must be joint or legacy")
+    joint = broadening and convolution == "joint" and columns.size > 1
+    profiles = (
+        voigt_absorption(
+            wavelengths,
+            n,
+            z,
+            num_lines,
+            kernel=kernel,
+            broadening=broadening and not joint,
+            backend=backend,
+            include_lyman_limit=include_lyman_limit,
+        )
+        for n, z in zip(columns, zs, strict=True)
+    )
+    return _compose_transmissions(
+        profiles, joint_kernel=lsf_kernel(kernel) if joint else None
+    )

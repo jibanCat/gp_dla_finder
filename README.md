@@ -96,8 +96,8 @@ The full walkthrough is in the [tutorial](docs/tutorial.md).
 
 ### Optional Lyman-limit absorption
 
-For a single absorber, `include_lyman_limit=True` adds the ground-state H I
-continuum to the Voigt lines before instrumental broadening. The default is
+`include_lyman_limit=True` adds each absorber's ground-state H I continuum
+to its Voigt lines before instrumental broadening. The default is
 `False`. The coverage flag reports whether the fitted pixels bracket the edge.
 For a wider eBOSS wavelength window and example fits with and without the drop,
 see the [LLS guide](docs/lls.md).
@@ -114,9 +114,9 @@ For v0.1, you need to opt in with both settings:
 Config.desi_y3_fast(max_absorbers=2, experimental_multi_absorber=True)
 ```
 
-With a controlled seed, its evidences reproduce the reference implementation
-bitwise, so it is useful for fidelity checks and development. The science
-performance is less mature. In a small 60-spectrum benchmark it recovered the
+With `multi_absorber_convolution="legacy"` and a controlled seed, the M2
+evidence matched the pinned reference on the tested spectrum. A 60-spectrum
+benchmark using historical per-absorber broadening recovered the
 right multiplicity about 80% of the time, with clear weaknesses for close
 pairs (separation ~0.02 in redshift) and low-signal pairs. This is a bounded
 test rather than a survey calibration, so the option remains `experimental`
@@ -140,8 +140,13 @@ write_legacy_catalogue("absorbers.fits", catalogue)  # the DESI catalogue
 write_structured_results("run.json", catalogue)  # evidences, priors, ladder
 ```
 
-Finder rejects configurations above two absorbers instead of quietly
-truncating them.
+The experimental full-grid Finder evaluates up to four absorbers. Set
+`max_absorbers=4`, `experimental_multi_absorber=True` and
+`filter_low_likelihood=False` to compute M0 through M4. The default broadens
+the product of all intrinsic profiles once. `include_lyman_limit=True` adds the
+bound-free transmission of each absorber. Historical DESI comparisons use
+`multi_absorber_convolution="legacy"`.
+[Multi-absorber configurations and profile conventions](docs/lls.md#multiple-absorbers)
 
 **Parameter estimates are still preliminary.** A Result gives you the best
 evaluated grid point, named `grid_z_abs` and `grid_log_nhi`. This is usable for
@@ -301,8 +306,7 @@ On the supported path, it returns the posterior probability of one absorber
 against none, the two model evidences, and the best evaluated grid point. The
 M2 path adds a two-absorber rung when you opt in. This model is workable in a
 production workflow, while the current statistical estimator remains
-experimental. A more mature multi-absorber workflow, including searches above
-two absorbers, remains future work.
+experimental. The same full-grid estimator can also search M3 and M4.
 
 > Four related quantities appear in the output, and it is worth keeping their
 > roles separate:

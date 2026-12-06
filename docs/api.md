@@ -2,9 +2,8 @@
 
 :::{warning}
 The public API is **not frozen** and may change before v0.1. The supported
-Finder/Result path is M0 versus M1. An opt-in M0/M1/M2 ladder is workable in a
-production workflow, but its statistical estimator remains experimental;
-searches above two absorbers are not implemented.
+Finder/Result path is M0 versus M1. The experimental full-grid Finder supports
+model ladders through M4 with optional H I continuum absorption.
 :::
 
 ## Finder and results
@@ -26,7 +25,7 @@ searches above two absorbers are not implemented.
 
 ```{eval-rst}
 .. automodule:: gp_dla_finder.voigt
-   :members: voigt_absorption, lsf_kernel, gaussian_lsf_kernel,
+   :members: voigt_absorption, multi_absorber_transmission, lsf_kernel, gaussian_lsf_kernel,
              available_backends, backend_provenance, backend_rejections
 
 .. automodule:: gp_dla_finder.lls

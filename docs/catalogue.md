@@ -1,7 +1,7 @@
 # Catalog output
 
 There are two FITS outputs and one JSON output. They serve different purposes,
-and for an M2 run you will often want both FITS and JSON.
+and a multi-absorber run can produce both FITS and JSON.
 
 **FITS is the flat DESI catalog.** One row per absorber, fixed columns, no
 nesting and no variable-length arrays. A spectrum with two selected absorbers
@@ -9,7 +9,8 @@ contributes two ordinary rows sharing a `TARGETID`. That is the whole
 multi-absorber representation in FITS, and it is deliberate — downstream
 analyses already read this schema.
 
-**JSON carries the full inference record.** This includes the M0/M1/M2 ladder,
+**JSON carries the full inference record.** This includes the ladder from M0
+through the configured maximum (up to M4),
 its priors, evidences and posteriors, the selected model, the evaluated rungs,
 and the membership of each absorber. Those relationships do not fit cleanly in
 a flat table, so they stay in the structured output.
@@ -39,9 +40,10 @@ unchanged from the deployed catalog, and they do not all have the same scope:
 | `LOGP_DLA` | **per row** | the same joint, for *this row's* absorber-count model |
 | `MODEL_P` | **per row** | posterior of *this row's* absorber-count model |
 
-The distinction matters as soon as more than one absorber is modeled. On a
-two-absorber spectrum, row 0 carries `MODEL_P = P(M1)` and row 1 carries
-`MODEL_P = P(M2)`, while both carry the same `P_DLA = P(M1) + P(M2)`.
+For example, if the search is limited to M2 and selects two absorbers, row 0
+carries `MODEL_P = P(M1)` and row 1 carries `MODEL_P = P(M2)`. Both rows
+carry `P_DLA = P(M1) + P(M2)`. A search through M4 includes P(M3) and P(M4)
+in that sum even when M2 wins.
 
 Because `P_DLA` is summed over the models that were searched, its normalization
 depends on how deep the search went — and the file records that in the
@@ -49,7 +51,7 @@ depends on how deep the search went — and the file records that in the
 
 ```
 GPDLF_MAX_DLAS = 1    # an ordinary null-versus-one run
-GPDLF_MAX_DLAS = 2    # the experimental M0/M1/M2 ladder
+GPDLF_MAX_DLAS = 4    # a full-grid search configured for M0 through M4
 ```
 
 This is the **search limit**, not a detection count. The number of absorbers
