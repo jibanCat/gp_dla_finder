@@ -15,11 +15,14 @@ The two prescriptions below differ in the atomic cross section $\sigma_\lambda$.
 ![Hydrogen continuum transmission and difference between the cubic and Stobbe models](./_static/figures/lls-drop-comparison.png)
 
 At $\log_{10}(N_{\rm HI}/{\rm cm}^{-2})=17.5$ and 800 Å the cubic
-transmission is 0.25981 and the Stobbe transmission is 0.24575. The shaded
+transmission is 0.25981 and the Stobbe transmission is 0.24574. The shaded
 band marks the usable ionizing-side pixels of DR16 sightline 0625 at its
 published absorber redshift. Over that band the two predictions at the plotted
 column density differ by at most 0.12 percentage points in transmission. The
-figure shows the continuum term alone before instrumental smoothing.
+figure shows the intrinsic continuum transmission. The lower panel compares
+wavelengths on the ionizing side of both edges. In the 0.01064 Å interval
+between their native thresholds the cubic still absorbs and the Stobbe
+transmission is one, giving a difference of 86.4 percentage points at this column.
 
 ## From the hydrogen atom to the Stobbe cross section
 
@@ -68,12 +71,14 @@ $$
 
 This is an analytic evaluation of a specified transition matrix element for
 an isolated hydrogen atom in the nonrelativistic electric-dipole model.
-The implementation uses the 911.7641 Å vacuum edge from the earlier
-`gpy_dla_detection` LLS profile and the Bohr radius for its area scale. The 2022 CODATA
+The NIST Atomic Spectra Database gives the H I ground-state ionization
+wavenumber as 109678.77174307 cm⁻¹. Its reciprocal sets the absorber-rest
+vacuum edge to $\lambda_0=911.7534634163922$ Å. The 2022 CODATA
 fine-structure constant and Bohr radius give $\sigma_0=6.3043181\times10^{-18}$
 cm². Nahar Eq. (28) gives the shape and the rounded numerical threshold,
 but its printed prefactor $2^8$ gives half that threshold. Kotelnikov and
 Milstein Eq. (5) supplies the $2^9$ normalization.
+[NIST H I ionization energy](https://physics.nist.gov/cgi-bin/ASD/ie.pl?spectra=H+I) ·
 [Coulomb function](https://dlmf.nist.gov/33.2#ii) ·
 [Laplace transform](https://dlmf.nist.gov/13.10#ii) ·
 [Stobbe (1930)](https://doi.org/10.1002/andp.19303990604) ·
@@ -103,8 +108,9 @@ $$
 
 $G(1)=1$ by continuity. For instance, $G(1/2)=1.18191$. Replacing $G(x)$
 by its edge value at every energy drops that dependence. This supplies a
-physical interpretation of the cubic prescription. The earlier
-`gpy_dla_detection/voigt_lls.py` also sets $\tau_{\rm edge}=1$ at
+physical interpretation of the cubic prescription used by Prochaska et al. (2010).
+The historical cubic curve in the figure uses its upstream 911.7641 Å
+edge. The earlier `gpy_dla_detection/voigt_lls.py` sets $\tau_{\rm edge}=1$ at
 $N_{\rm HI}=10^{17.2}$ cm⁻², giving
 $\sigma_{\rm cubic}=10^{-17.2}x^3$ cm² on the ionizing side. At $x=1/2$,
 the cubic shape is $1/8$. The integral above gives
@@ -116,6 +122,7 @@ analytic cross section scales as $\nu^{-7/2}$ while the cubic prescription
 continues as $\nu^{-3}$.
 [Kramers and Gaunt factor, Eq. (4)](https://doi.org/10.3390/atoms9040073) ·
 [High-energy limit, Eq. (6)](https://arxiv.org/pdf/1810.08071#page=3) ·
+[Prochaska et al. (2010), Eq. (1)](https://doi.org/10.1088/0004-637X/718/1/392) ·
 [Fumagalli et al., Sec. 3.1](https://arxiv.org/pdf/2009.03322#page=3) ·
 [Earlier cubic LLS implementation](https://github.com/jibanCat/gpy_dla_detection/blob/5da483627a272dbd0b3b2da9fcba7816dda43d2b/gpy_dla_detection/voigt_lls.py#L254-L284)
 
@@ -124,9 +131,10 @@ For a continuum-only spectrum, use the cross section at any observed wavelengths
 ```python
 import numpy as np
 from gp_dla_finder import lyman_continuum_cross_section
+from gp_dla_finder.lls import LLS_EDGE_ANGSTROM
 
 z_abs = 3.356
-wave_obs = (1 + z_abs) * np.array([800.0, 911.7641, 920.0])
+wave_obs = (1 + z_abs) * np.array([800.0, LLS_EDGE_ANGSTROM, 920.0])
 transmission = np.exp(-(10**17.5) * lyman_continuum_cross_section(wave_obs, z_abs))
 ```
 
@@ -165,7 +173,7 @@ calibration as an LLS probability. Compare log evidences on matched pixels.
 ### Reading the coverage flag
 
 For the best evaluated single-absorber candidate, `lls_edge_coverage` compares
-the observed edge $E=911.7641(1+z_{\rm abs})$ Å with the real, unmasked
+the observed edge $E=\lambda_0(1+z_{\rm abs})$ with the real, unmasked
 wavelengths supplied to the likelihood. A pixel centered exactly on the edge
 uses the threshold cross section and counts on the ionizing side.
 
@@ -182,7 +190,9 @@ coverage fraction. Masked pixels, zero-weight pixels and padding do not count.
 The flag records geometry. It imposes no redshift cut or S/N threshold.
 The per-candidate flag and per-spectrum count are available on the Python
 `Result`. An exported catalogue from a run with the switch on records
-`stobbe-hi-1s-v1` in its existing `GPDLF_EXPERIMENTAL` run field.
+`stobbe-hi-1s-v2` in its `GPDLF_EXPERIMENTAL` run field. The enabled
+configuration digest includes the profile version. Earlier `stobbe-hi-1s-v1`
+results used the 911.7641 Å edge.
 
 ## Two SDSS DR16 sightlines
 
@@ -199,7 +209,7 @@ switch. The data use the DR16 v5_13_0 coadds with observed wavelengths above
 | Fiber | Paper | Best $z$ with drop | $\ln Z_{\rm lines+drop}-\ln Z_{\rm lines}$ | Edge coverage at best $z$ |
 | --- | --- | ---: | ---: | --- |
 | 0625 | LLS, $z=3.356$ | 3.32399 | +2.33813 | Both sides |
-| 0374 | Clear sightline | 2.93588 | +0.00000160 | Red only |
+| 0374 | Clear sightline | 2.93588 | +0.00000159 | Red only |
 
 ![DR16 spectra, three conditional GP fits and residuals](./_static/figures/lls-dr16-spectra.png)
 
@@ -208,7 +218,7 @@ each absorber model at its best grid point. The fits use quasar-rest-frame
 850.75–1250 Å. The plot zooms in on the blue end and shows 8 Å inverse-variance
 weighted bins. Error bars and residual units use measurement noise in each bin.
 On the positive sightline the teal dotted line is the fitted edge and the
-purple dash-dot line is the published edge. The added continuum improves the
+purple dash-dot line marks the NIST edge at the published redshift. The added continuum improves the
 integrated log evidence, although the fitted redshift falls 0.032 below the
 paper value. There are 66 usable pixels blueward of the published edge,
 covering 898.07–911.62 Å in the absorber frame. On the clear sightline, the

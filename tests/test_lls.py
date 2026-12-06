@@ -25,8 +25,9 @@ from gp_dla_finder.voigt import (
     voigt_absorption,
 )
 
+# Independent vacuum wavelength from the NIST ASD H I ionization wavenumber.
+EDGE = 911.7534634163922
 # Kotelnikov & Milstein Eq. (5), with CODATA 2022 constants in cm.
-EDGE = 911.7641
 SIGMA0 = (
     512 * math.pi**2 * 7.2973525643e-3 * (5.29177210544e-9) ** 2 / (3 * math.exp(4))
 )
@@ -47,7 +48,7 @@ def test_stobbe_cross_section_and_edge_limits(z_abs):
     halfway = math.exp(4 - math.pi) / (16 * (1 - math.exp(-2 * math.pi)))
     actual = lyman_continuum_cross_section(rest * (1 + z_abs), z_abs)
     np.testing.assert_allclose(
-        actual / SIGMA0, [halfway, 0.703974873959057, 1, 1, 0, 0], rtol=1e-11, atol=0
+        actual / SIGMA0, [halfway, 0.7039970634130063, 1, 1, 0, 0], rtol=1e-11, atol=0
     )
     assert math.exp(-actual[3] / SIGMA0) == pytest.approx(math.exp(-1), abs=1e-14)
 

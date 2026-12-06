@@ -208,6 +208,7 @@ def main():
         "num_lines": cfg.num_lines,
         "lsf_kernel": cfg.lsf_kernel,
         "continuum_profile": LLS_PROFILE,
+        "continuum_rest_edge_A": LLS_EDGE_ANGSTROM,
         "cases": {},
     }
     fig, axs = plt.subplots(

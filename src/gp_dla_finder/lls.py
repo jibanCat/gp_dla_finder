@@ -2,22 +2,26 @@
 
 import numpy as np
 
-# Vacuum edge of the upstream LLS profile. The historical DLA search has its
-# own reference wavelength in config.LYMAN_LIMIT.
-LLS_EDGE_ANGSTROM = 911.7641
+# NIST ASD H I ground-state ionization wavenumber (cm⁻¹) to vacuum Å.
+LLS_EDGE_ANGSTROM = 1e8 / 109_678.77174307
 HI_THRESHOLD_CM2 = 6.30431810271822e-18
-LLS_PROFILE = "stobbe-hi-1s-v1"
+LLS_PROFILE = "stobbe-hi-1s-v2"
 
 
 def lyman_continuum_cross_section(wavelengths: np.ndarray, z_abs: float) -> np.ndarray:
     r"""H I 1s bound-free cross section in cm² at observed wavelengths in Å.
 
-    The absorber edge is at `911.7641 * (1 + z_abs)` Å. At the edge the
+    The absorber edge is at `LLS_EDGE_ANGSTROM * (1 + z_abs)` Å. At the edge the
     function returns the threshold cross section. Redward it returns zero.
     Wavelength arrays can cover either side independently of any Finder window.
 
     Notes
     -----
+    The NIST Atomic Spectra Database gives the ground-state ionization
+    wavenumber of H I as 109678.77174307 cm⁻¹. Its reciprocal in vacuum
+    is 911.7534634163922 Å. This calibrates the photon-energy threshold
+    of the dipole profile: https://physics.nist.gov/cgi-bin/ASD/ie.pl?spectra=H+I.
+
     Let :math:`x=\lambda_{\rm obs}/[(1+z_{\rm abs})\lambda_0]` and
     :math:`k=\sqrt{1/x-1}`. In the nonrelativistic electric-dipole model
     with a fixed proton, the bound 1s to continuum p transition gives the
@@ -44,7 +48,7 @@ def lyman_continuum_cross_section(wavelengths: np.ndarray, z_abs: float) -> np.n
     :math:`x^3 g_{\rm bf}(\nu)/g_{\rm bf}(\nu_0)`. Replacing the Gaunt
     factor by its edge value at every frequency gives the cubic shape.
     The upstream implementation adopts :math:`10^{-17.2}x^3` cm² on the
-    ionizing side and supplies the vacuum edge convention used here:
+    ionizing side with a historical vacuum edge of 911.7641 Å:
     https://github.com/jibanCat/gpy_dla_detection/blob/5da483627a272dbd0b3b2da9fcba7816dda43d2b/gpy_dla_detection/voigt_lls.py#L254-L284.
     """
     wave = np.asarray(wavelengths, dtype=np.float64)

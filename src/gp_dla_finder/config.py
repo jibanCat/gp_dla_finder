@@ -29,6 +29,7 @@ from .compat import (
     CompatibilityProfile,
     compatibility_profile,
 )
+from .lls import LLS_PROFILE
 from .quality import QualityPolicy, quality_policy
 from .voigt import (
     PRODUCTION_KERNEL,
@@ -53,7 +54,7 @@ __all__ = [
 LYA_WAVELENGTH: float = 1215.6701
 #: Lyman-beta transition wavelength, angstroms.
 LYB_WAVELENGTH: float = 1025.7223
-#: Lyman limit, angstroms.
+#: Historical Lyman-limit wavelength for the DLA redshift search, angstroms.
 LYMAN_LIMIT: float = 911.7633
 #: Speed of light, m/s.
 SPEED_OF_LIGHT: float = 299792458.0
@@ -417,9 +418,11 @@ class Config:
             for field in sorted(fields(self), key=lambda f: f.name)
             if field.name not in self.INERT_FIELDS
         }
-        # The absent continuum is the v0.1.0 model. Preserve its recorded
-        # numerical identity for callers comparing old and new catalogues.
-        if not self.include_lyman_limit:
+        # Distinguish continuum calibrations in enabled runs while preserving
+        # the v0.1.0 configuration identity for lines-only catalogues.
+        if self.include_lyman_limit:
+            values["lyman_continuum"] = LLS_PROFILE
+        else:
             del values["include_lyman_limit"]
         return values
 
