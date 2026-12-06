@@ -218,14 +218,10 @@ class Config:
     #: raises, so each workflow records the preset it started from.
     #: Use :meth:`desi_y3` or pass ``preset="custom"`` for a custom configuration.
     preset: str = _UNSET
-    #: Opt in to the EXPERIMENTAL two-absorber path.
+    #: Opt in to the experimental full-grid search for two through four absorbers.
     #:
-    #: ``max_absorbers=2`` alone is not enough: this must also be True. Two
-    #: deliberate choices, because the M2 estimator matches the legacy
-    #: implementation on the tested surface but is not a validated close-pair
-    #: method -- it is weak on close pairs and low signal, and its bounded
-    #: benchmark is not a survey calibration. A user should not reach it by
-    #: nudging a number.
+    #: Set this together with ``max_absorbers`` and disable filtering. Recovery
+    #: of close pairs and low-signal absorbers in the M2 benchmark was limited.
     experimental_multi_absorber: bool = False
     #: The named preset this configuration STARTED from, kept even after
     #: scientifically consequential overrides.

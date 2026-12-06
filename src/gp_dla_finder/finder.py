@@ -122,9 +122,8 @@ class AbsorberCandidate:
 
     grid_z_abs: float
     grid_log_nhi: float
-    #: Which model this candidate belongs to: 1 for the one-absorber model, 2
-    #: for a member of the best two-absorber pair. Without it, two candidates in
-    #: a list say nothing about which fit produced them.
+    #: Absorber count of the model that produced this candidate (1–4).
+    #: An M0 result can retain the best M1 candidate for diagnostics.
     model: int = 1
     #: Uncertainties, if a validated estimator ever supplies them. NaN for now.
     z_abs_err: float = float("nan")
@@ -151,7 +150,7 @@ class Result:
     z_qso: float
     status: str
     reason: str = ""
-    #: Log evidences for M0, M1 and (when ``max_absorbers >= 2``) M2.
+    #: Log evidences from M0 through the configured maximum (up to M4).
     #:
     #: ``None`` when only the null-versus-one comparison ran. Check
     #: :attr:`ModelLadder.complete` before reading the posteriors: a stopped
@@ -565,23 +564,19 @@ class Finder:
             raise NotImplementedError(
                 "FILTER is not supported with max_absorbers >= 2. The "
                 "one-absorber proposal would cover only the evaluated prefix "
-                "while the two-absorber scan walks the full grid, which is "
-                "neither full-grid M2 evidence nor the reference's "
-                "multi-absorber FILTER path. Use the full grid "
+                "while the higher absorber-count models require a full-grid "
+                "proposal in this path. Use the full grid "
                 "(filter_low_likelihood=False) or max_absorbers=1."
             )
         if config.max_absorbers >= 2 and not config.experimental_multi_absorber:
             raise ExperimentalFeatureNotEnabled(
                 "max_absorbers >= 2 needs experimental_multi_absorber=True as "
                 "well.\n\n"
-                "The two-absorber path reproduces the legacy implementation's "
-                "evidences bitwise under a controlled seed, so it is useful for "
-                "reference-fidelity work. It is NOT a validated close-pair "
-                "method: on a bounded 60-spectrum benchmark it recovers the "
-                "right multiplicity about 80% of the time, it is weak on close "
-                "pairs and low signal, and that benchmark is not a survey "
-                "calibration.\n\n"
-                "    Config.desi_y3_fast(max_absorbers=2, "
+                "The experimental full-grid search supports two through four "
+                "absorbers. A 60-spectrum benchmark of the two-absorber search "
+                "recovered the correct multiplicity about 80% of the time, with "
+                "lower recovery for close pairs and low signal.\n\n"
+                "    Config.desi_y3_fast(max_absorbers=4, filter_low_likelihood=False, "
                 "experimental_multi_absorber=True)"
             )
 
