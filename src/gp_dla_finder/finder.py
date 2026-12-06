@@ -43,6 +43,7 @@ from . import __version__
 from ._immutable import deep_freeze
 from .catalogue import (
     DESI_FILTER_RMS,
+    LIKELIHOOD_RUN_FIELDS,
     AbsorberRow,
     Catalogue,
     ModelRow,
@@ -601,6 +602,7 @@ class Finder:
             )
         return {
             **continuum,
+            **self.config.likelihood_provenance,
             "gpdlf_version": __version__,
             "preset": self.config.preset,
             "base_preset": self.config.base_preset,
@@ -926,6 +928,8 @@ def _check_run_provenance(results: Sequence[Result]) -> Mapping[str, object]:
 
     seen: dict[str, set] = {}
     for result in results:
+        for key in LIKELIHOOD_RUN_FIELDS:
+            seen.setdefault(key, set()).add(result.provenance.get(key, _ABSENT))
         method = result.provenance.get("parameter_error_method", _ABSENT)
         flags = str(result.provenance.get("experimental", "")).split(",")
         if (DESI_FILTER_RMS in flags) != (method == DESI_FILTER_RMS):
@@ -1130,6 +1134,11 @@ def results_to_catalogue(
     if provenance:
         run = {
             "GPDLF_VERSION": provenance.get("gpdlf_version", ""),
+            **{
+                column.name: provenance[key]
+                for key, column in LIKELIHOOD_RUN_FIELDS.items()
+                if key in provenance
+            },
             # Effective identity, starting point, and exact configuration --
             # the three things a reader needs to answer "what produced this".
             "GPDLF_PRESET": provenance.get("preset", ""),

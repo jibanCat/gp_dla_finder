@@ -35,6 +35,7 @@ from ..catalogue import (
     CATALOGUE_SCHEMA_VERSION,
     DESI_FILTER_RMS,
     LEGACY_ABSORBER_COLUMNS,
+    LIKELIHOOD_RUN_FIELDS,
     RUN_SCHEMA,
     SPECTRUM_SCHEMA,
     Catalogue,
@@ -307,6 +308,9 @@ def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
     hdu = fits.BinTableHDU(table, name=ABSORBER_HDU)
     hdu.header["GPDLFVER"] = (CATALOGUE_SCHEMA_VERSION, "gp_dla_finder schema")
     hdu.header["GPDLFVW"] = ("strict-legacy", "historical columns only")
+    for column in LIKELIHOOD_RUN_FIELDS.values():
+        if column.name in catalogue.run:
+            hdu.header[f"HIERARCH {column.name}"] = catalogue.run[column.name]
     _search_depth_header(hdu, catalogue)
     _error_columns(hdu, catalogue, legacy=True)
     _mode_comments(hdu, catalogue)
@@ -395,6 +399,11 @@ def read_catalogue_metadata(path: str | Path) -> Mapping[str, object]:
         if RUN_HDU in [h.name for h in hdul]:
             header = hdul[RUN_HDU].header
             for column in RUN_SCHEMA:
+                if column.name in header:
+                    run[column.name] = header[column.name]
+        elif ABSORBER_HDU in hdul:
+            header = hdul[ABSORBER_HDU].header
+            for column in LIKELIHOOD_RUN_FIELDS.values():
                 if column.name in header:
                     run[column.name] = header[column.name]
         return run

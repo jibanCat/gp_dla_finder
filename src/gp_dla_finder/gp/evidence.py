@@ -239,19 +239,23 @@ def coarse_scan_size(config: Config) -> int:
     )
 
 
-def _score_one_absorber_samples(
-    prepared, assembled, grid, config, redshifts, indices, scores
-):
-    """Fill selected QMC positions using the same likelihood on both FILTER passes."""
-    shift = (
-        np.log(grid.num_samples)
-        if config.compatibility_profile.log_norm_round_trip
-        else 0.0
-    )
-    for i in indices:
-        absorption = _absorber_profile(
-            prepared, config, redshifts[i], grid.nhi_samples[i]
+def _score_profiles(prepared, assembled, config, indices, profile_at, scores, shift):
+    """Fill only the requested positions. The caller owns sampling and normalization."""
+    if config.likelihood_backend == "torch" and len(indices):
+        from ._torch_likelihood import prepare_profile_likelihood
+
+        score = prepare_profile_likelihood(
+            prepared, assembled, config.likelihood_device
         )
+        size = config.likelihood_batch_size
+        for start in range(0, len(indices), size):
+            batch = np.asarray(indices[start : start + size], dtype=np.intp)
+            profiles = np.stack([profile_at(i) for i in batch])
+            scores[batch] = score(profiles) - shift
+        return
+
+    for i in indices:
+        absorption = profile_at(i)
         scores[i] = (
             log_mvnpdf_low_rank(
                 prepared.flux,
@@ -261,6 +265,22 @@ def _score_one_absorber_samples(
             )
             - shift
         )
+
+
+def _score_one_absorber_samples(
+    prepared, assembled, grid, config, redshifts, indices, scores
+):
+    """Fill selected QMC positions using the same likelihood on both FILTER passes."""
+    shift = (
+        np.log(grid.num_samples)
+        if config.compatibility_profile.log_norm_round_trip
+        else 0.0
+    )
+
+    def profile_at(i):
+        return _absorber_profile(prepared, config, redshifts[i], grid.nhi_samples[i])
+
+    _score_profiles(prepared, assembled, config, indices, profile_at, scores, shift)
 
 
 def one_absorber_log_evidence(

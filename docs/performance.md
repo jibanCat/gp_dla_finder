@@ -1,4 +1,40 @@
-# Performance: BLAS threads
+# Performance
+
+## Optional FP64 absorber likelihood
+
+Install the `torch` extra and select the device in the ordinary Finder configuration.
+
+```python
+from gp_dla_finder import Config
+from gp_dla_finder.finder import Finder
+
+production = Config.desi_y3(
+    filter_low_likelihood=True, max_absorbers=4, experimental_multi_absorber=True
+)
+scalar = Finder(production)
+accelerated = Finder(
+    production.replace(
+        likelihood_backend="torch", likelihood_device="cuda", likelihood_batch_size=128
+    )
+)
+```
+
+Use `likelihood_device="cpu"` on a Mac. CUDA requires a CUDA-enabled Torch
+installation. Both devices use 64-bit floating point. The default NumPy/SciPy
+path retains its historical configuration digest. A Torch run records the
+likelihood backend, device, dtype and batch size in its result and catalogue.
+
+The backend batches the low-rank Gaussian log likelihood for the transmission
+profiles that FILTER and the M1–M4 sampler have already selected. The fixed GP
+factor is shared across the batch. PyTorch forms the small Gram matrices and
+solves the Cholesky systems together. Spectrum preparation, Voigt profiles,
+the null fit, sampling, evidence reduction and the catalogue writer still use
+the ordinary Finder. Each Finder processes one sightline at a time.
+
+The repository's `parity/README.md` gives the public DESI golden-test and
+whole-node benchmark commands.
+
+## BLAS threads
 
 More BLAS threads are not always faster for this likelihood. Its matrix
 operations are only about **2 Mflop**, so the overhead of managing threads can

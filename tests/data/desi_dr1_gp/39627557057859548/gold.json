@@ -1,0 +1,65 @@
+{
+  "passes": [
+    1
+  ],
+  "draws": 0,
+  "winning_tuple": [],
+  "final": {
+    "discrete": {
+      "targetid": 39627557057859548,
+      "status": "completed",
+      "mode": "filter",
+      "selected": 0,
+      "evaluated": [
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "screening_n": 5000,
+      "n_evaluated": 5000,
+      "candidates": [],
+      "detections": [
+        false,
+        false,
+        false
+      ]
+    },
+    "log_evidence": [
+      -3987.7552792988845,
+      -3986.0359804304385,
+      null,
+      null,
+      null
+    ],
+    "screening_score": 1.7192988684460033,
+    "posterior": [
+      0.741567531845237,
+      0.25843246815462134,
+      null,
+      null,
+      null
+    ],
+    "p_absorber": 0.25843246815462134,
+    "columns": {
+      "TARGETID": [],
+      "RA": [],
+      "DEC": [],
+      "Z_QSO": [],
+      "SNR_FOREST": [],
+      "SNR_REDSIDE": [],
+      "DLAID": [],
+      "Z_DLA": [],
+      "Z_DLA_ERR": [],
+      "NHI": [],
+      "NHI_ERR": [],
+      "DLAFLAG": [],
+      "P_DLA": [],
+      "P_NULL": [],
+      "LOGP_DLA": [],
+      "LOGP_NULL": [],
+      "MODEL_P": []
+    }
+  }
+}

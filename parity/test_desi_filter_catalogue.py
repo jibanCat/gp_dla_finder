@@ -6,6 +6,7 @@ file I/O and prior counts; the upstream selection, early stops, local widths
 and row writer all execute. No survey data or historical RNG state is required.
 """
 
+import inspect
 import logging
 import multiprocessing
 import os
@@ -34,7 +35,6 @@ from gp_dla_finder.gp.evidence import absorber_search_window, assemble_model
 from gp_dla_finder.gp.spectrum import Spectrum, prepare_spectrum
 from gp_dla_finder.io.fits import write_legacy_catalogue
 from gp_dla_finder.io.structured import structured_payload
-from gp_dla_finder.voigt import lsf_kernel
 
 REFERENCE_COMMIT = "d5b306e6e2c8d89cdb38a6201b690557f2798f28"
 TARGETID = 6486
@@ -87,7 +87,7 @@ def make_spectrum(case, config, model, grid):
     return Spectrum(wave, flux, ivar, z_qso)
 
 
-def reference_modules(monkeypatch, spectrum):
+def reference_modules(monkeypatch, spectrum, targetid):
     ref = Path(os.environ["GP_DLA_FINDER_REFERENCE"]).resolve()
     sha = subprocess.check_output(
         ["git", "-C", str(ref), "rev-parse", "HEAD"], text=True
@@ -105,11 +105,11 @@ def reference_modules(monkeypatch, spectrum):
         flux={"brz": spectrum.flux[None, :].copy()},
         ivar={"brz": spectrum.ivar[None, :].copy()},
         mask={"brz": spectrum.mask[None, :].copy()},
-        fibermap=Table({"TARGETID": [TARGETID]}),
+        fibermap=Table({"TARGETID": [targetid]}),
     )
 
     def read_spectra(path, targetids, skip_hdus):
-        assert list(targetids) == [TARGETID]
+        assert list(targetids) == [targetid]
         return coadd
 
     desi = ModuleType("desispec")
@@ -151,14 +151,59 @@ def reference_modules(monkeypatch, spectrum):
     return dlasearch, run_bayes_select, voigt
 
 
-def run_reference(tmp_path, monkeypatch, spec, config, model, grid):
-    survey, pipeline, voigt = reference_modules(monkeypatch, spec)
+def run_reference(
+    tmp_path,
+    monkeypatch,
+    spec,
+    config,
+    model,
+    grid,
+    *,
+    targetid=TARGETID,
+    coordinates=SKY,
+    prior_files=None,
+    workers=2,
+    snapshot=None,
+):
+    survey, pipeline, voigt = reference_modules(monkeypatch, spec, targetid)
     from gpy_dla_detection.set_parameters import Parameters
 
     # Upstream NumPy uses BOSS by default; use the production C kernel weights.
-    monkeypatch.setattr(voigt, "instrument_profile", lsf_kernel(config.lsf_kernel))
-    counts = PriorCounts(config.prior_z_qso_increase)
-    monkeypatch.setattr(pipeline, "PriorCatalog", lambda *args, **kwargs: counts)
+    # Pinned upstream ctypes_voigt.c instrument_profile. The Python reference
+    # uses its own Voigt implementation and these production DESI coefficients.
+    wing = [
+        4.359382001258239556e-06,
+        3.257925674795976966e-03,
+        1.726040252342891379e-01,
+    ]
+    monkeypatch.setattr(
+        voigt,
+        "instrument_profile",
+        np.array([*wing, 6.482673794178271942e-01, *reversed(wing)]),
+    )
+    if prior_files is None:
+        counts = PriorCounts(config.prior_z_qso_increase)
+        monkeypatch.setattr(pipeline, "PriorCatalog", lambda *args, **kwargs: counts)
+        prior_files = ("", "", "")
+    if snapshot is not None:
+        from gpy_dla_detection import dla_gp
+
+        process = pipeline.process_single_spectrum
+        resample = dla_gp.searchsorted_method
+        draws = []
+
+        def observe_draw(*args, **kwargs):
+            indices = resample(*args, **kwargs)
+            draws.append(indices.copy())
+            return indices
+
+        def observe_fit(*args, **kwargs):
+            process(*args, **kwargs)
+            gp = inspect.signature(process).bind(*args, **kwargs).arguments["dla_gp"]
+            snapshot(gp, draws)
+
+        monkeypatch.setattr(dla_gp, "searchsorted_method", observe_draw)
+        monkeypatch.setattr(pipeline, "process_single_spectrum", observe_fit)
     model_path, grid_path = tmp_path / "model.h5", tmp_path / "grid.h5"
     with h5py.File(model_path, "w") as handle:
         for field in (
@@ -182,6 +227,8 @@ def run_reference(tmp_path, monkeypatch, spec, config, model, grid):
         num_lines=3,
         num_forest_lines=31,
         num_dla_samples=50000,
+        uniform_min_log_nhi=config.log_nhi_range[0],
+        uniform_max_log_nhi=config.log_nhi_range[1],
     )
     with h5py.File(grid_path, "w") as handle:
         for field in ("offset_samples", "log_nhi_samples", "nhi_samples"):
@@ -195,9 +242,9 @@ def run_reference(tmp_path, monkeypatch, spec, config, model, grid):
             handle[field] = [[value]]
     holder = pipeline.DLAHolder(
         learned_file=str(model_path),
-        catalog_name="",
-        los_catalog="",
-        dla_catalog="",
+        catalog_name=str(prior_files[0]),
+        los_catalog=str(prior_files[1]),
+        dla_catalog=str(prior_files[2]),
         dla_samples_file=str(grid_path),
         sub_dla_samples_file="",
         params=params,
@@ -212,22 +259,22 @@ def run_reference(tmp_path, monkeypatch, spec, config, model, grid):
         early_stop_mode="baseline",
         filter_low_likelihood=True,
         filter_n_initial_floor=5000,
-        max_workers=2,
+        max_workers=workers,
         batch_size=1250,
         figure_dir=str(tmp_path),
     )
     sky = Table(
         {
-            "TARGETID": [TARGETID],
-            "TARGET_RA": [SKY[0]],
-            "TARGET_DEC": [SKY[1]],
+            "TARGETID": [targetid],
+            "TARGET_RA": [coordinates[0]],
+            "TARGET_DEC": [coordinates[1]],
             "Z": [spec.z_qso],
         }
     )
     # The reference draws with process-global np.random.rand. Restore its state.
     state = np.random.get_state()  # noqa: NPY002
     try:
-        np.random.seed(0)  # noqa: NPY002
+        np.random.seed(config.seed)  # noqa: NPY002
         rows = survey.process_spectra_group(
             str(tmp_path / "coadd-fixture.fits"), sky, holder
         )

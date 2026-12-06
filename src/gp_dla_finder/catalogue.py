@@ -456,7 +456,30 @@ MODEL_SCHEMA: tuple[Column, ...] = (
 # 3. The run table -- recorded once, not per row
 # --------------------------------------------------------------------------
 
+# Optional run header cards. Legacy scalar products predate these cards.
+LIKELIHOOD_RUN_FIELDS = {
+    "likelihood_backend": Column(
+        "GPDLF_LIKELIHOOD_BACKEND", "str", None, "Absorber likelihood implementation."
+    ),
+    "likelihood_device": Column(
+        "GPDLF_LIKELIHOOD_DEVICE", "str", None, "Device type for absorber likelihoods."
+    ),
+    "likelihood_dtype": Column(
+        "GPDLF_LIKELIHOOD_DTYPE",
+        "str",
+        None,
+        "Floating-point type of the likelihood kernel.",
+    ),
+    "likelihood_batch_size": Column(
+        "GPDLF_LIKELIHOOD_BATCH_SIZE",
+        "int64",
+        None,
+        "Maximum transmissions per likelihood batch.",
+    ),
+}
+
 RUN_SCHEMA: tuple[Column, ...] = (
+    *LIKELIHOOD_RUN_FIELDS.values(),
     Column("GPDLF_SCHEMA_VERSION", "str", None, "Catalogue schema version."),
     Column("GPDLF_VERSION", "str", None, "Package version."),
     Column(

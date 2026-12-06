@@ -244,6 +244,23 @@ class Config:
     #: lines-only preset and uses one joint convolution when the LLS is enabled.
     multi_absorber_convolution: Literal["auto", "joint", "legacy"] = "auto"
 
+    #: Backend for the per-sample absorber likelihood. Voigt is independent.
+    likelihood_backend: Literal["scalar", "torch"] = "scalar"
+    likelihood_device: Literal["cpu", "cuda"] = "cpu"
+    likelihood_batch_size: int = 128
+
+    @property
+    def likelihood_provenance(self) -> dict[str, object]:
+        """Only an accelerated run extends the historical scalar identity."""
+        if self.likelihood_backend == "scalar":
+            return {}
+        return {
+            "likelihood_backend": self.likelihood_backend,
+            "likelihood_device": self.likelihood_device,
+            "likelihood_dtype": "float64",
+            "likelihood_batch_size": self.likelihood_batch_size,
+        }
+
     @property
     def resolved_multi_absorber_convolution(self) -> str:
         if self.multi_absorber_convolution == "auto":
@@ -264,6 +281,16 @@ class Config:
         )
 
     def __post_init__(self) -> None:
+        if self.likelihood_backend not in ("scalar", "torch"):
+            raise ValueError("likelihood_backend must be scalar or torch")
+        if self.likelihood_device not in ("cpu", "cuda"):
+            raise ValueError("likelihood_device must be cpu or cuda for FP64")
+        if (
+            not isinstance(self.likelihood_batch_size, int)
+            or isinstance(self.likelihood_batch_size, bool)
+            or self.likelihood_batch_size < 1
+        ):
+            raise ValueError("likelihood_batch_size must be a positive integer")
         if self.multi_absorber_convolution not in ("auto", "joint", "legacy"):
             raise ValueError("multi_absorber_convolution must be auto, joint or legacy")
         if self.preset is _UNSET:
@@ -404,6 +431,12 @@ class Config:
     #: overriding them does not make a configuration "modified".
     INERT_FIELDS: ClassVar[frozenset[str]] = frozenset({"preset", "base_preset"})
 
+    @classmethod
+    def _inert_for_backend(cls, backend):
+        if backend == "scalar":
+            return cls.INERT_FIELDS | {"likelihood_device", "likelihood_batch_size"}
+        return cls.INERT_FIELDS
+
     def replace(self, **changes) -> Config:
         """A modified copy, relabelled if anything consequential changed.
 
@@ -415,10 +448,13 @@ class Config:
         about the numerics, and re-stating a value that cannot move a number is
         not a change to them.
         """
+        inert = self._inert_for_backend(
+            changes.get("likelihood_backend", self.likelihood_backend)
+        )
         consequential = {
             key: value
             for key, value in changes.items()
-            if key not in self.INERT_FIELDS and getattr(self, key, None) != value
+            if key not in inert and getattr(self, key, None) != value
         }
         if consequential and "preset" not in changes:
             changes["preset"] = f"{self.base_preset}+modified"
@@ -441,6 +477,9 @@ class Config:
             for field in sorted(fields(self), key=lambda f: f.name)
             if field.name not in self.INERT_FIELDS
         }
+        for key in ("likelihood_backend", "likelihood_device", "likelihood_batch_size"):
+            del values[key]
+        values.update(self.likelihood_provenance)
         # The absent continuum is the v0.1.0 model. Preserve its recorded
         # numerical identity for callers comparing old and new catalogues.
         if not self.include_lyman_limit:
@@ -527,10 +566,13 @@ class Config:
         ``Config.desi_y3().replace(filter_low_likelihood=True)`` does not.
         ``base_preset`` records where it started in both cases.
         """
+        inert = cls._inert_for_backend(
+            overrides.get("likelihood_backend", cls.likelihood_backend)
+        )
         consequential = {
             key: value
             for key, value in overrides.items()
-            if key not in cls.INERT_FIELDS
+            if key not in inert
             and defaults.get(key, getattr(cls, key, _UNSET)) != value
         }
         effective = f"{name}+modified" if consequential else name

@@ -148,6 +148,42 @@ jobs:
           python -m pytest -q parity/test_desi_filter_catalogue.py
           test -z "$(git --no-optional-locks -C "$GP_DLA_FINDER_REFERENCE" status --porcelain)"
 
+  likelihood-parity:
+    runs-on: ubuntu-latest
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: f700ec13667267af4e3f3839dbe8bec0f3340294
+          path: build/pre-likelihood
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install -e '.[dev,desi]'
+      - name: Check historical scalar bytes in the same environment
+        run: |
+          PYTHONPATH="$PWD/build/pre-likelihood/src:$PWD" python parity/scalar_snapshot.py build/scalar-before
+          PYTHONPATH="$PWD/src:$PWD" python parity/scalar_snapshot.py build/scalar-after
+          diff -qr build/scalar-before build/scalar-after
+      - name: Run generated controls and both public DR1 parity gates
+        run: |
+          python -m pytest -q parity/test_torch_likelihood.py
+          python -m parity.public_desi check --backend scalar --out build/public-scalar
+          python -m parity.public_desi check --backend torch-cpu --out build/public-torch
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: public-desi-cpu-parity
+          path: build/public-*/report.json
+
   backend-acceptance:
     # The STABLE reference for backend agreement (PI ruling N62).
     #
