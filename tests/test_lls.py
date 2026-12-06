@@ -157,9 +157,7 @@ def test_overlapping_screens_share_one_instrumental_response(kernel, include_dro
     legacy = detector(components[0]) * detector(components[1])
     assert np.max(np.abs(joint - legacy)) > 1e-4
     cfg = Config.desi_y3(max_absorbers=2, include_lyman_limit=include_drop)
-    assert cfg.resolved_multi_absorber_convolution == (
-        "joint" if include_drop else "legacy"
-    )
+    assert cfg.resolved_multi_absorber_convolution == "joint"
     for order, expected in (("joint", joint), ("legacy", legacy)):
         actual = multi_absorber_transmission(
             wave,

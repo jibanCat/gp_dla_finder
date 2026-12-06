@@ -82,8 +82,8 @@ REFERENCE_D5B306E6 = CompatibilityProfile(
     name="reference-d5b306e6",
     version="1",
     summary=(
-        "Bitwise agreement with desi_gpy_dla_detection at commit d5b306e6, "
-        "including two floating-point no-ops that the reference performs."
+        "Floating-point operations of desi_gpy_dla_detection at commit d5b306e6. "
+        "Reproducing its multi-absorber profiles also requires legacy convolution."
     ),
     rest_frame_round_trip=True,
     log_norm_round_trip=True,

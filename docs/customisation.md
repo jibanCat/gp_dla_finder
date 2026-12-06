@@ -339,12 +339,11 @@ Finder(Config.desi_y3(max_absorbers=1))
 finder = Finder(Config.desi_y3_fast(max_absorbers=4, experimental_multi_absorber=True))
 ```
 
-With `include_lyman_limit=True`, the default multi-absorber calculation
-multiplies the intrinsic profiles and broadens their product once. For
-lines-only fits the default preserves the published reference calculation.
-Set `multi_absorber_convolution="joint"` to apply the correction to lines-only
-fits as well. See {doc}`lls` for the comparison mode and geometric flags.
-The sequential resampling approximation needs population calibration for each
+The default multi-absorber calculation multiplies the intrinsic profiles
+and broadens their product once. `include_lyman_limit` controls the continuum
+opacity. Set `multi_absorber_convolution="legacy"` for historical DESI
+comparisons. See {doc}`lls` for the convolution modes and geometric flags.
+The conditional resampling model needs population calibration for each
 multiplicity and instrument. See {doc}`caveats`.
 
 ## Seeds and reproducibility

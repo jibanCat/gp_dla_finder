@@ -205,10 +205,9 @@ class Config:
     quality_policy: str | None = None
 
     # --- bit compatibility -----------------------------------------------------
-    #: Named compatibility profile; see :mod:`gp_dla_finder.compat`. The default
-    #: reproduces the pinned reference bitwise, including two floating-point
-    #: no-ops it performs. Selecting ``"clean"`` drops them and changes results,
-    #: which is why the profile name travels in result provenance.
+    #: The default arithmetic profile repeats two floating-point operations
+    #: from the pinned reference. Historical multi-absorber comparisons also
+    #: require explicit legacy convolution. See :mod:`gp_dla_finder.compat`.
     compatibility: str = DEFAULT_COMPATIBILITY
 
     # --- provenance ------------------------------------------------------------
@@ -236,14 +235,14 @@ class Config:
     #: Include the hydrogen ground-state continuum for each fitted absorber.
     include_lyman_limit: bool = False
 
-    #: Instrumental convolution for k >= 2. Auto preserves the historical
-    #: lines-only preset and uses one joint convolution when the LLS is enabled.
+    #: Instrumental convolution for k >= 2. Auto broadens the product once.
+    #: Historical DESI comparisons explicitly request the legacy order.
     multi_absorber_convolution: Literal["auto", "joint", "legacy"] = "auto"
 
     @property
     def resolved_multi_absorber_convolution(self) -> str:
         if self.multi_absorber_convolution == "auto":
-            return "joint" if self.include_lyman_limit else "legacy"
+            return "joint"
         return self.multi_absorber_convolution
 
     def __post_init__(self) -> None:

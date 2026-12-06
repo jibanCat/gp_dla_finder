@@ -9,6 +9,8 @@ To match the reference bitwise, we need to keep two floating-point operations
 that cancel mathematically: a rest-frame wavelength round trip and a $-\log N$ /
 $+\log N$ pair around the log-mean-exp. We put them in named compatibility
 profiles so they do not become hidden parts of the scientific model.
+Historical multi-absorber comparisons also set
+`multi_absorber_convolution="legacy"` to select the reference's instrument model.
 
 ```python
 from gp_dla_finder.compat import COMPATIBILITY_PROFILES

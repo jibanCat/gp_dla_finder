@@ -751,7 +751,9 @@ def test_the_one_dla_control_matches_the_reference_ladder(
     from gp_dla_finder.prior import load_prior
     from synthetic import CORPUS, build
 
-    config = Config.desi_y3_fast(enable_tau_eb=False, max_absorbers=2)
+    config = Config.desi_y3_fast(
+        enable_tau_eb=False, max_absorbers=2, multi_absorber_convolution="legacy"
+    )
     kernel = config.lsf_kernel
     monkeypatch.setattr(reference_voigt, "instrument_profile", lsf_kernel(kernel))
     monkeypatch.setattr(

@@ -664,9 +664,9 @@ def test_the_opt_in_is_recorded_in_provenance(ladder_finder):
     result = ladder_finder.run(
         build({c.name: c for c in CORPUS}["two-separated-dlas"]), targetid=1
     )
-    assert result.provenance["experimental"] == "multi_absorber"
+    assert result.provenance["experimental"] == "multi_absorber,joint_lsf"
     catalogue = results_to_catalogue([result], detection_threshold=0.98)
-    assert catalogue.run["GPDLF_EXPERIMENTAL"] == "multi_absorber"
+    assert catalogue.run["GPDLF_EXPERIMENTAL"] == "multi_absorber,joint_lsf"
 
 
 def test_a_default_run_records_no_experimental_features():

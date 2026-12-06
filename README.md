@@ -114,9 +114,9 @@ For v0.1, you need to opt in with both settings:
 Config.desi_y3_fast(max_absorbers=2, experimental_multi_absorber=True)
 ```
 
-With a controlled seed, its evidences reproduce the reference implementation
-bitwise, so it is useful for fidelity checks and development. The science
-performance is less mature. In a small 60-spectrum benchmark it recovered the
+With `multi_absorber_convolution="legacy"` and a controlled seed, the M2
+evidence matched the pinned reference on the tested spectrum. A 60-spectrum
+benchmark using historical per-absorber broadening recovered the
 right multiplicity about 80% of the time, with clear weaknesses for close
 pairs (separation ~0.02 in redshift) and low-signal pairs. This is a bounded
 test rather than a survey calibration, so the option remains `experimental`
@@ -142,9 +142,10 @@ write_structured_results("run.json", catalogue)  # evidences, priors, ladder
 
 The experimental full-grid Finder evaluates up to four absorbers. Set
 `max_absorbers=4`, `experimental_multi_absorber=True` and
-`filter_low_likelihood=False` to compute M0 through M4. With
-`include_lyman_limit=True` every absorber contributes its own bound-free
-transmission and the instrument broadens their product once.
+`filter_low_likelihood=False` to compute M0 through M4. The default broadens
+the product of all intrinsic profiles once. `include_lyman_limit=True` adds the
+bound-free transmission of each absorber. Historical DESI comparisons use
+`multi_absorber_convolution="legacy"`.
 [Multi-absorber configurations and profile conventions](docs/lls.md#multiple-absorbers)
 
 **Parameter estimates are still preliminary.** A Result gives you the best

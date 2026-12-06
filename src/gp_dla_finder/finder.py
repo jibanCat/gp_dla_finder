@@ -573,7 +573,7 @@ class Finder:
                 "max_absorbers >= 2 needs experimental_multi_absorber=True as "
                 "well.\n\n"
                 "The experimental full-grid search supports two through four "
-                "absorbers. A 60-spectrum benchmark of the two-absorber search "
+                "absorbers. A 60-spectrum benchmark using legacy M2 convolution "
                 "recovered the correct multiplicity about 80% of the time, with "
                 "lower recovery for close pairs and low signal.\n\n"
                 "    Config.desi_y3_fast(max_absorbers=4, filter_low_likelihood=False, "

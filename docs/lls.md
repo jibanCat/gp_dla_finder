@@ -199,8 +199,8 @@ masking follows the instrumental convolution.
 [Bolton & Schlegel, equation 16](https://doi.org/10.1086/651008)
 
 With multiple absorbers, `multi_absorber_convolution="auto"` selects the joint
-rule with the drop enabled and the legacy rule for lines alone. Explicit
-`"joint"` or `"legacy"` selects either rule for a controlled comparison.
+rule for both lines-only and continuum-enabled fits. Set
+`multi_absorber_convolution="legacy"` to reproduce historical DESI broadening.
 Single-component and unbroadened fits have no ordering ambiguity. The full
 ladder uses one seeded sequential-resampling stream. Its proposal and model
 penalties follow the [pinned reference](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L457-L600).

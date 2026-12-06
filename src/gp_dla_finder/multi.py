@@ -1,9 +1,9 @@
 """Experimental multi-absorber model evidence.
 
-The reference's k-absorber integral is not a k-dimensional grid. The first
-absorber uses the fixed QMC grid; absorbers 2..k are drawn from the previous
-iteration's posterior by sequential importance resampling. Ported from
-``DLAGPMAT.log_model_evidences`` (``desi_gpy_dla_detection``, ``desi_y3``).
+The conditional construction keeps a base-prior grid for the new absorber
+and draws partner indices using the previous stage's posterior weights.
+This follows ``DLAGPMAT.log_model_evidences`` in the pinned upstream
+``desi_gpy_dla_detection`` code on ``desi_y3``.
 
 The reference resamples with ``np.random.rand`` -- the unseeded
 process-global generator -- so every k >= 2 evidence there is a different number
@@ -30,36 +30,13 @@ The remaining steps follow the traced reference:
 * a NaN evidence stops the ladder, because the higher-order terms have
   underflowed rather than become small.
 
-What this estimator does and does not establish
------------------------------------------------
-
-The intended quantity is
-
-    Z_2 = INT L_2(t1, t2) pi(t1) pi(t2) dt1 dt2
-
-but the second absorber is not drawn from the prior. It comes from the
-one-absorber posterior,
-
-    q(t2) ~ L_1(t2) pi(t2)
-
-and a textbook importance-sampling derivation would then carry a pointwise
-weight
-
-    pi(t2) / q(t2) ~ 1 / L_1(t2)
-
-The reference does not apply that factor, and neither does this port. What
-it applies instead is the sequential resampling construction above plus the
-inherited per-model ``-log N`` term.
-
-This is therefore a **reference-compatible legacy evidence heuristic**, not a
-proved unbiased estimator of the integral above. Unbiasedness and population
-calibration have not been established. The narrower result we do have is
-reference fidelity: under a controlled seed on a generated spectrum, the M1
-and M2 evidences, resampled partner indices and best evaluated pair agree
-bitwise with the reference. A separate comment in the reference about a mildly
-biased, ESS-dependent ratio concerns the optional clustering pair-prior
-correction, which production leaves off; it does not establish the properties
-of the base M2 proposal density.
+At M2, each fresh base-grid candidate is paired with one draw from the
+M1 posterior. The likelihood is averaged over the admitted pairs with the
+sample-budget penalty above. At M3 and M4 the pinned implementation appends
+one row of indices drawn using the preceding stage's scores and keeps earlier
+partner rows aligned with the original grid columns. Under a fixed seed the
+sample indices can be checked directly against upstream. Population calibration
+of the resulting multiplicity probabilities remains a separate question.
 """
 
 from __future__ import annotations
