@@ -125,6 +125,8 @@ def log_mvnpdf_low_rank(
     array, and ``B^-1`` is applied via two ``lapack.dtrtri`` triangular inversions
     rather than triangular solves. Both affect the floating-point result at the
     last bits, which matters because the reference-equivalence tests are bitwise.
+    The batched absorber kernel in :mod:`gp_dla_finder.gp._torch_likelihood`
+    uses the same B and L for each transmission.
 
     Parameters
     ----------

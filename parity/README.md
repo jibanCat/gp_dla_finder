@@ -166,6 +166,10 @@ output and readback. The report counts completed spectra and checks the measured
 outputs against gold. It excludes downloading the archive, queue time and fixture
 generation.
 
+`--whole-node` records the operator's declaration of an exclusive allocation.
+For the acceptance measurement, retain the Slurm allocation record with the
+benchmark JSON so the node count, allocated resources and exclusivity can be checked.
+
 ```sh
 python -m parity.public_desi_benchmark --whole-node --backend scalar --workers 128 --repeats 128 --out build/cpu128
 python -m parity.public_desi_benchmark --whole-node --backend scalar --workers 256 --repeats 128 --out build/cpu256

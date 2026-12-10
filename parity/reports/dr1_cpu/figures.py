@@ -18,13 +18,13 @@ from parity.public_desi import (
     sha256,
     verify_file,
 )
+from parity.reports.dr1_cpu.measure import MODES
 
 from gp_dla_finder import load_model
 from gp_dla_finder.config import LYA_WAVELENGTH
 from gp_dla_finder.gp.spectrum import prepare_spectrum
 
 HERE = Path(__file__).resolve().parent
-MODES = ("upstream", "scalar", "torch-cpu")
 LABEL = {
     "upstream": "Upstream DESI-GP",
     "scalar": "Finder scalar",
@@ -234,7 +234,7 @@ def scaling_figure(data, out):
         "Two unprofiled trials per point  ·  16 completed spectra per trial  ·  "
         "one BLAS thread per worker",
     )
-    workers = np.array([1, 2, 4, 8])
+    workers = np.array(sorted({row["workers"] for row in data["timings"]}))
     for mode in MODES:
         rates, totals, times = [], [], []
         for w in workers:

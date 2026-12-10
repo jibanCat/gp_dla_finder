@@ -3,6 +3,8 @@
 import json
 import os
 import shutil
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -11,13 +13,62 @@ from parity.likelihood_checks import (
     check_sightline,
     compare_final,
     first_divergence,
+    fixed_work_check,
     freeze_control,
 )
 from parity.test_desi_filter_catalogue import SKY, TARGETID, make_spectrum
+from scipy.stats import multivariate_normal
 
 from gp_dla_finder import Config
 from gp_dla_finder.finder import Finder, results_to_catalogue
+from gp_dla_finder.gp import evidence
 from gp_dla_finder.io.fits import read_catalogue_metadata, write_catalogue
+
+
+@pytest.mark.parametrize("rank", [0, 20, 30])
+def test_torch_scores_sparse_profiles_against_dense_gaussian(rank):
+    rng = np.random.default_rng(11)
+    pixels = 40
+    prepared = SimpleNamespace(
+        flux=rng.normal(size=pixels), noise_variance=rng.uniform(0.2, 1, pixels)
+    )
+    model = SimpleNamespace(
+        mean=rng.normal(size=pixels),
+        factor=rng.normal(size=(pixels, rank)),
+        absorption_variance=rng.uniform(0, 0.1, pixels),
+    )
+    profiles = rng.uniform(0, 1, (7, pixels))
+    indices = [4, 1, 6]
+    config = Config.desi_y3(
+        likelihood_backend="torch",
+        likelihood_batch_size=2,
+        likelihood_device=os.environ.get("GPDLA_TEST_DEVICE", "cpu"),
+    )
+    shift = np.log(7)
+    actual = np.full(len(profiles), np.nan)
+    with patch.object(torch.linalg, "cholesky", wraps=torch.linalg.cholesky) as chol:
+        evidence._score_profiles(
+            prepared, model, config, indices, profiles.__getitem__, actual, shift
+        )
+    assert [call.args[0].shape for call in chol.call_args_list] == [
+        (2, rank, rank),
+        (1, rank, rank),
+    ]
+
+    # Independent dense oracle for a Gaussian spectrum behind a transmission screen.
+    covariance = model.factor @ model.factor.T + np.diag(model.absorption_variance)
+    expected = np.full_like(actual, np.nan)
+    for i in indices:
+        a = profiles[i]
+        expected[i] = (
+            multivariate_normal.logpdf(
+                prepared.flux,
+                mean=a * model.mean,
+                cov=np.outer(a, a) * covariance + np.diag(prepared.noise_variance),
+            )
+            - shift
+        )
+    np.testing.assert_allclose(actual, expected, atol=1e-10, rtol=0)
 
 
 @pytest.mark.parametrize("case", ["null", "one", "four"])
@@ -96,6 +147,26 @@ def test_resampling_divergence_is_diagnostic_only():
     assert compare_final(final, dict(final)) == []
     changed = {**final, "discrete": {"selected": 1, "candidates": []}}
     assert compare_final(final, changed) == ["selected"]
+
+
+def test_fixed_work_detects_an_error_in_finders_scorer():
+    from parity.public_desi import FIXTURE, read_manifest
+
+    manifest, config = read_manifest()
+    target = FIXTURE / str(manifest["targets"][0]["targetid"])
+    passes = json.loads((target / "gold.json").read_text())["passes"]
+    original = evidence._score_profiles
+
+    def wrong_shift(prepared, model, config, indices, profile_at, scores, shift):
+        original(prepared, model, config, indices, profile_at, scores, shift + 1)
+
+    with (
+        np.load(target / "work.npz") as work,
+        patch.object(evidence, "_score_profiles", wrong_shift),
+    ):
+        report = fixed_work_check(work, passes, config)
+    assert not report["passed"]
+    assert report["max_abs_delta"] == pytest.approx(1)
 
 
 def test_changed_archived_draw_does_not_fail_a_matching_catalogue(tmp_path):

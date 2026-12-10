@@ -23,15 +23,15 @@ from parity.public_desi import (
 from gp_dla_finder.finder import Finder
 
 
-def initialize_worker(config, backend, batch_size, out, devices):
+def initialize_worker(config, out, devices):
     global _finder, _out
-    if backend != "scalar":
+    if config.likelihood_backend == "torch":
         import torch
 
         torch.set_num_threads(1)
-        if backend == "a100":
+        if config.likelihood_device == "cuda":
             torch.cuda.set_device(devices.get() if devices is not None else 0)
-    _finder = Finder(backend_config(config, backend, batch_size))
+    _finder = Finder(config)
     _out = out
 
 
@@ -53,7 +53,7 @@ def main(argv=None):
     parser.add_argument(
         "--whole-node",
         action="store_true",
-        help="Record node-hours for an exclusively allocated Slurm node",
+        help="Attest to an exclusive Perlmutter node and report node-hours",
     )
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
@@ -63,16 +63,20 @@ def main(argv=None):
     nodes = int(os.environ.get("SLURM_JOB_NUM_NODES", 1))
     if nodes != 1 or not 1 <= args.workers <= len(jobs):
         parser.error("use one node and at least one sightline per worker")
-    if args.whole_node and "SLURM_JOB_ID" not in os.environ:
+    if args.whole_node and (
+        not os.environ.get("SLURM_JOB_ID") or "SLURM_JOB_NUM_NODES" not in os.environ
+    ):
         parser.error("--whole-node requires a single-node Slurm allocation")
     if args.backend == "a100":
         import torch
 
+        if args.whole_node and args.workers != 4:
+            parser.error("the Perlmutter GPU node benchmark requires four A100 workers")
         if args.workers != torch.cuda.device_count() or any(
             "A100" not in torch.cuda.get_device_name(i) for i in range(args.workers)
         ):
             parser.error("use one worker per visible A100 on a single node")
-    backend_config(cfg, args.backend, args.batch_size)
+    config = backend_config(cfg, args.backend, args.batch_size)
     args.out.mkdir(parents=True, exist_ok=False)
     expected = {}
     for t in targets:
@@ -85,7 +89,7 @@ def main(argv=None):
         devices = ctx.Queue()
         for device in range(args.workers):
             devices.put(device)
-    initargs = (cfg, args.backend, args.batch_size, args.out, devices)
+    initargs = (config, args.out, devices)
     start = perf_counter()
     if args.workers == 1:
         initialize_worker(*initargs)
@@ -106,16 +110,14 @@ def main(argv=None):
     ]
     completed = sum(f["discrete"]["status"] == "completed" for _, f in actual)
     passed = not mismatches and completed == len(jobs)
-    allocation = "exclusive_slurm_node" if args.whole_node else "host"
+    allocation = "operator_declared_exclusive_slurm_node" if args.whole_node else "host"
     result = {
         "manifest_sha256": sha256(FIXTURE / "manifest.json"),
         "allocation": allocation,
         "host": platform.platform(),
         "machine": platform.machine(),
         "backend": args.backend,
-        "provenance": backend_config(
-            cfg, args.backend, args.batch_size
-        ).likelihood_provenance,
+        "provenance": config.likelihood_provenance,
         "node_count": nodes,
         "workers": args.workers,
         "logical_cpus": os.cpu_count(),

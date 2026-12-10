@@ -11,7 +11,6 @@ from astropy.io import fits
 from gp_dla_finder import multi
 from gp_dla_finder.finder import results_to_catalogue
 from gp_dla_finder.gp import evidence
-from gp_dla_finder.gp.likelihood import log_mvnpdf_low_rank
 from gp_dla_finder.io.fits import write_legacy_catalogue
 
 from .likelihood_tolerances import (
@@ -120,6 +119,15 @@ def final_science(result, sky, fits_path):
     }
 
 
+def _raw_profile_scores(score_profiles, prepared, model, config, profiles):
+    """Replay the stored transmissions through Finder's scorer before normalization."""
+    scores = np.empty(len(profiles))
+    score_profiles(
+        prepared, model, config, range(len(profiles)), profiles.__getitem__, scores, 0.0
+    )
+    return scores
+
+
 def freeze_control(finder, spectrum, targetid, sky, directory):
     """Scalar golden data for the three generated controls only."""
     fixed = {}
@@ -145,17 +153,8 @@ def freeze_control(finder, spectrum, targetid, sky, directory):
                 np.linspace(0, len(indices) - 1, min(129, len(indices)), dtype=int)
             ]
             profiles = np.stack([profile_at(i) for i in slots])
-            raw = np.array(
-                [
-                    log_mvnpdf_low_rank(
-                        p.flux,
-                        model.mean * a,
-                        model.factor * a[:, None],
-                        model.absorption_variance * a**2 + p.noise_variance,
-                    )
-                    for a in profiles
-                ]
-            )
+            # Use the unwrapped scorer while capture is installed.
+            raw = _raw_profile_scores(orig, p, model, config, profiles)
             np.testing.assert_array_equal(raw - shift, scores[slots])
             index = len(passes)
             fixed[f"profiles_{index}"] = profiles
@@ -185,35 +184,12 @@ def fixed_work_check(work, passes, config):
     model = SimpleNamespace(
         **{k: work[k] for k in ("mean", "factor", "absorption_variance")}
     )
-    if config.likelihood_backend == "torch":
-        from gp_dla_finder.gp._torch_likelihood import prepare_profile_likelihood
-
-        score = prepare_profile_likelihood(p, model, config.likelihood_device)
-    else:
-
-        def score(profiles):
-            return np.array(
-                [
-                    log_mvnpdf_low_rank(
-                        p.flux,
-                        model.mean * a,
-                        model.factor * a[:, None],
-                        model.absorption_variance * a**2 + p.noise_variance,
-                    )
-                    for a in profiles
-                ]
-            )
-
-    batch_size = config.likelihood_batch_size
     total, worst, passed = 0, 0.0, True
     for i, rung in enumerate(passes):
         profiles, expected = work[f"profiles_{i}"], work[f"scores_{i}"]
         assert work[f"tuples_{i}"].shape == (len(profiles), rung)
-        actual = np.concatenate(
-            [
-                score(profiles[j : j + batch_size])
-                for j in range(0, len(profiles), batch_size)
-            ]
+        actual = _raw_profile_scores(
+            evidence._score_profiles, p, model, config, profiles
         )
         passed &= bool(
             np.allclose(
