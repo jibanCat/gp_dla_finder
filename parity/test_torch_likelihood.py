@@ -149,7 +149,12 @@ def test_resampling_divergence_is_diagnostic_only():
     assert compare_final(final, changed) == ["selected"]
 
 
-def test_fixed_work_detects_an_error_in_finders_scorer():
+@pytest.mark.parametrize(
+    ("drop_last", "extra_shift"),
+    [(True, 0.0), (False, 1.0)],
+    ids=["missing-score", "wrong-normalization"],
+)
+def test_fixed_work_detects_an_error_in_finders_scorer(drop_last, extra_shift):
     from parity.public_desi import FIXTURE, read_manifest
 
     manifest, config = read_manifest()
@@ -157,16 +162,18 @@ def test_fixed_work_detects_an_error_in_finders_scorer():
     passes = json.loads((target / "gold.json").read_text())["passes"]
     original = evidence._score_profiles
 
-    def wrong_shift(prepared, model, config, indices, profile_at, scores, shift):
-        original(prepared, model, config, indices, profile_at, scores, shift + 1)
+    def faulty_scorer(prepared, model, config, indices, profile_at, scores, shift):
+        indices = indices[:-1] if drop_last else indices
+        original(
+            prepared, model, config, indices, profile_at, scores, shift + extra_shift
+        )
 
     with (
         np.load(target / "work.npz") as work,
-        patch.object(evidence, "_score_profiles", wrong_shift),
+        patch.object(evidence, "_score_profiles", faulty_scorer),
     ):
         report = fixed_work_check(work, passes, config)
     assert not report["passed"]
-    assert report["max_abs_delta"] == pytest.approx(1)
 
 
 def test_changed_archived_draw_does_not_fail_a_matching_catalogue(tmp_path):

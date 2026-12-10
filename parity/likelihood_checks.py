@@ -121,7 +121,7 @@ def final_science(result, sky, fits_path):
 
 def _raw_profile_scores(score_profiles, prepared, model, config, profiles):
     """Replay the stored transmissions through Finder's scorer before normalization."""
-    scores = np.empty(len(profiles))
+    scores = np.full(len(profiles), np.nan)
     score_profiles(
         prepared, model, config, range(len(profiles)), profiles.__getitem__, scores, 0.0
     )
