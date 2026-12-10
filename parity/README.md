@@ -110,6 +110,24 @@ and the losslessly packaged model and grid. Each sightline starts with MT19937
 seed 0. The public grid is reproducible. Identity with the private LOA deployment's
 original QMC file remains unverified.
 
+### Individual likelihood samples
+
+Run the scalar and Torch likelihood functions directly on the 240 frozen absorption
+profiles from M1 through M4. Each row is identified by TARGETID and its ordered QMC
+indices. The test compares the archived old GP log likelihood, a fresh scalar
+evaluation, and Torch FP64 scoring the same profile alone and in a batch. All
+comparisons use the frozen absolute tolerance of `1e-8`.
+
+```sh
+python -m pytest -q parity/test_likelihood_samples.py -o junit_family=legacy --junitxml=build/likelihood-samples.xml
+```
+
+The JUnit report retains the four raw scores for every tuple and the Torch version
+and device. PR CI runs this test on the declared minimum Torch 2.0.0 and the
+current CPU wheel. The current-wheel job also runs the full DESI replay below.
+
+### Replay the spectra
+
 From a repository checkout, run the two independent checks offline with the
 following commands. The A100 command checks the actual device name.
 
