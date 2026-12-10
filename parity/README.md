@@ -89,3 +89,95 @@ environment.
 
 Image digest · architecture · library versions · lock file · reference commit ·
 package commit · asset hashes · parity command · full report.
+
+## Public DESI golden test
+
+The fixture contains 11 public DESI DR1 main/dark quasars, their frozen input spectra
+and the outputs of the pinned `desi_gpy_dla_detection` pipeline. The old GP set the
+expected results before the package backend comparisons. Eight sightlines were
+drawn without reference to their output and cover winners M0 through M4. Three
+additional targets were selected from 140 upstream runs. Their absorber probabilities
+are 0.48815, 0.87823 and 0.99119, closest to the 0.50, 0.90 and 0.98 cuts in
+the search pool. The manifest gives the TARGETIDs, coordinates, redrock source files,
+SPARCL record IDs, checksums, full configuration and per-target RNG policy.
+[Fixture manifest](../tests/data/desi_dr1_gp/manifest.json)
+
+Both programs use FILTER=1, maxDLAs=4, baseline early stopping, the rank-30
+phase-2 GP, the DR9 concordance prior, and exactly the same stored 50,000 PW14
+tuples. The old GP loads the original prior catalogues and the three QMC arrays
+in their upstream HDF5 layout. The new Finder loads the counts-equivalent prior
+and the losslessly packaged model and grid. Each sightline starts with MT19937
+seed 0. The public grid is reproducible. Identity with the private LOA deployment's
+original QMC file remains unverified.
+
+From a repository checkout, run the two independent checks offline with the
+following commands. The A100 command checks the actual device name.
+
+```sh
+python -m pip install -e '.[dev,desi,plot,torch]'
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export VECLIB_MAXIMUM_THREADS=1
+python -m parity.public_desi check --backend scalar --out build/dr1-scalar
+python -m parity.public_desi check --backend torch-cpu --out build/dr1-torch
+python -m parity.public_desi check --backend a100 --out build/dr1-a100
+```
+
+1. **Fixed work.** Each backend scores the same archived flux, GP arrays and FP64
+   transmissions for the same ordered tuples. Its raw scores must agree with the
+   old likelihood to absolute `1e-8`.
+2. **End to end.** A fresh Finder evaluates each sightline using its own scores
+   and sampling. The evaluated rungs, winning model, ordered grid indices,
+   threshold decisions, catalogue row order, IDs and flags must match. Log
+   evidences must agree to absolute `1e-6`, and posteriors to absolute `1e-10`
+   plus relative `1e-6`. The runner also checks the screening score, all legacy
+   FITS fields and the M1 local widths. It records the first differing resampling
+   draw with its rung and zero-based index. A change in the internal trajectory
+   can pass when all final checks pass. [Frozen tolerances](likelihood_tolerances.py)
+
+Each invocation writes a per-target FITS catalogue and a machine-readable
+`report.json`, and exits unsuccessfully on a failed check. CI also compares
+scalar per-rung scores, sampled indices, JSON and both FITS formats byte for
+byte with the pre-feature implementation on the three generated PR #3 controls.
+
+### Rebuild the gold with the old GP
+
+This separate command downloads only the selected public spectra and the two
+original prior files. It verifies their checksums, runs the old production
+selector and catalogue code, and leaves the rebuilt results in a fresh directory.
+The input adapter presents the public camera-coadded spectra to the upstream reader.
+The reference uses its Python Voigt implementation with its production DESI
+seven-tap coefficients. Linux and macOS support the reference worker pool.
+
+```sh
+git clone https://github.com/jibanCat/desi_gpy_dla_detection.git build/desi-reference
+git -C build/desi-reference checkout --detach d5b306e6e2c8d89cdb38a6201b690557f2798f28
+export GP_DLA_FINDER_REFERENCE="$PWD/build/desi-reference"
+python -m parity.public_desi regenerate --workers 2 --out build/dr1-regenerated
+```
+
+### Completed spectra per node-hour
+
+Use the eight representative sightlines for timing. Run on one exclusively
+allocated node with the thread settings above and the same repeat count across
+backends. The CPU worker pool distributes complete spectra. The GPU pool keeps
+one process and Finder per visible A100. The wall clock covers worker and model
+initialization, reading verified local spectra, the whole FILTER ladder, FITS
+output and readback. The report counts completed spectra and checks the measured
+outputs against gold. It excludes downloading the archive, queue time and fixture
+generation.
+
+```sh
+python -m parity.public_desi_benchmark --whole-node --backend scalar --workers 128 --repeats 128 --out build/cpu128
+python -m parity.public_desi_benchmark --whole-node --backend scalar --workers 256 --repeats 128 --out build/cpu256
+python -m parity.public_desi_benchmark --whole-node --backend a100 --workers 4 --repeats 128 --out build/gpu4
+```
+
+The CPU commands each use one CPU node with 128 physical cores and 256 hardware
+threads. Repeat both CPU runs with `--backend torch-cpu` and fresh output
+directories to compare the backends at the same worker counts.
+The GPU command uses one node with four A100s. A local run reports
+spectra per host-hour. Each rate describes this frozen workload mix.
+[Perlmutter architecture](https://docs.nersc.gov/systems/perlmutter/architecture/)
+
+The M5 study includes individual DR1 spectrum decisions, complete function profiles
+and matched 1-, 2-, 4- and 8-worker measurements. [CPU validation report](reports/dr1_cpu/README.md)

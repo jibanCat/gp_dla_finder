@@ -518,8 +518,7 @@ def multi_absorber_rungs(
     as in the pinned reference's DLAGP.log_model_evidences. One stream is shared
     between rungs. An exhausted proposal yields NaN and ends the ladder.
     """
-    from .gp.evidence import absorber_search_window
-    from .gp.likelihood import log_mvnpdf_low_rank
+    from .gp.evidence import _score_profiles, absorber_search_window
     from .voigt import _compose_transmissions, lsf_kernel, voigt_absorption
 
     n = grid.num_samples
@@ -565,20 +564,21 @@ def multi_absorber_rungs(
         if region is not None:
             valid &= region.proposals
         scores = np.full(n, np.nan)
-        for i in np.flatnonzero(valid):
-            profile = _compose_transmissions(
-                (component(j) for j in indices[:, i]), joint_kernel=kernel
+
+        def profile_at(i, tuples=indices):
+            return _compose_transmissions(
+                (component(j) for j in tuples[:, i]), joint_kernel=kernel
             )[prepared.mask_in_window]
-            scores[i] = (
-                log_mvnpdf_low_rank(
-                    prepared.flux,
-                    assembled.mean * profile,
-                    assembled.factor * profile[:, None],
-                    assembled.absorption_variance * profile**2
-                    + prepared.noise_variance,
-                )
-                - log_norm
-            )
+
+        _score_profiles(
+            prepared,
+            assembled,
+            config,
+            np.flatnonzero(valid),
+            profile_at,
+            scores,
+            log_norm,
+        )
         evidence = combine_log_evidences(
             scores,
             n,

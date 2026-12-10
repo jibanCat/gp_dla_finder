@@ -1,0 +1,43 @@
+{
+  "tests": [
+    "tests/test_likelihood_backend.py",
+    "tests/test_catalogue.py",
+    "parity/test_torch_likelihood.py",
+    "parity/test_desi_filter_catalogue.py"
+  ],
+  "pytest": "9.2.0",
+  "junit": {
+    "tests": 89,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "pre_feature_commit": "f700ec13667267af4e3f3839dbe8bec0f3340294",
+  "scalar_identical_files": 22,
+  "regenerated_upstream_files": 22,
+  "manifest_sha256": "4b7de9f650c4060a1626ebf8cdfab102df60da39cb13f6fd0e25eaad6efcbcbc",
+  "scalar_sha256": {
+    "four-extended.fits": "fc80e3f4271c5a2f0f63d14bd8e70b6c97d0b0a4d86698d449cecf1c82ecb207",
+    "four-indices2.npy": "66028236f7bd668d646429c22b8166e6c2989d05dc934bd01c6556da330077eb",
+    "four-indices3.npy": "06807d84a40991ababfdda8582cf90e22788779502530c96096283eae4a12931",
+    "four-indices4.npy": "8871d77e13554483dfd8f00c233a2ffddd3f036a14e7b08a3d17ee054d2ea201",
+    "four-legacy.fits": "c4c0cceced3e075f4a4f59f307a0c7e5587d69dfeb3ce2a4c4200c217e878e54",
+    "four-m1.npy": "2b9ef9177d38bf4e291d9bb1460c77906075ca4cf7f7c35b9e36e3e4d816de2a",
+    "four-scores2.npy": "93e3aaad7cf841a6be0ad67cc0d185b9409bab2968b74959056848c06a9d4954",
+    "four-scores3.npy": "b80fb1c1a7ec0b4aba99c454c75c979441db4bd47c5b2ef76fb493d9423a33fb",
+    "four-scores4.npy": "24c236d35473f881fe4c7df34f75b46dc4f638540a7157bf6bd90bf913f375fb",
+    "four.json": "b7ee73200cac8e14be264cd89720552ca8575507af06f2aeb0d848979b78a8a9",
+    "null-extended.fits": "8cfe637db4023b3ff8ccb979abfb0d1a28d38fe23008c6d29b3410a71df9c084",
+    "null-legacy.fits": "9c49096cc116e9931bc1a7362b58720afc067ec8f88a2fcdbc4f5bcd015fc20f",
+    "null-m1.npy": "13b4312a5dbdf49148a385bef842b0e9b8954e1897469c0e4e2231b40b2b6474",
+    "null.json": "4361b37501685c4efe058c8e3f16a0a25af009204c56dec6eca328e26e5e9634",
+    "one-extended.fits": "ff7cbb6ac203110ccc56998d42c2dd1abb4adc092ea09164b092a3efc0b99763",
+    "one-indices2.npy": "847bce36b3e5a2cd2e79cdcf962890957e29f6f7b1fdcf34c161864ae1209651",
+    "one-indices3.npy": "ea3793abdf57410bce26a74c6c29e8f6aee09180c3266e0131f67be73b6f677e",
+    "one-legacy.fits": "78d7e2b3649ac63ef62a2c7e188f68c64f08eedad9a4f349e43e65cbb4ec16e9",
+    "one-m1.npy": "c1366917090afb6e42d2d35f082cc1150dee920dd4471d59c01bb5e8db65aa00",
+    "one-scores2.npy": "53dface14b67bd435c93e03d04f114eb9308f9fc7b1e25976fe16b30195271e7",
+    "one-scores3.npy": "556e2c5049626fc33ec60425580aef0d1f740925def4fb28b4212dbfdcf6d6fd",
+    "one.json": "acad244ca97c6709487f3ee6042bf6ad12e01df64a209e91ea45ef5858369c53"
+  }
+}

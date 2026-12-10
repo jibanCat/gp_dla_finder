@@ -54,6 +54,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+torch = ["torch>=2.0"]
 # Readers for the original MATLAB v7.3 / HDF5 trained-model and sample files.
 legacy = ["h5py>=3.8"]
 # Survey-specific spectrum readers. Never required by the inference core.
