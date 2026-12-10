@@ -268,6 +268,16 @@ def compare_final(expected, actual):
     return issues
 
 
+def spectrum_decision(final):
+    """Keep the measured per-spectrum decision and the catalogue's row order."""
+    return {
+        "p_absorber": final["p_absorber"],
+        "selected_model": final["discrete"]["selected"],
+        "detections": final["discrete"]["detections"],
+        "catalogue_z_dla": final["columns"]["Z_DLA"],
+    }
+
+
 def check_sightline(finder, spectrum, targetid, sky, frozen, output_fits):
     gold = json.loads((frozen / "gold.json").read_text())
     config = finder.config
@@ -315,6 +325,7 @@ def check_sightline(finder, spectrum, targetid, sky, frozen, output_fits):
         "targetid": targetid,
         "fixed_work": kernel,
         "end_to_end": {
+            "spectrum": spectrum_decision(actual),
             "first_resampling_divergence": divergence,
             "max_abs_delta": deltas,
             "mismatches": issues,

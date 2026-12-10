@@ -42,7 +42,7 @@ def run_target(job):
     return tid, final_science(fit, target["sky"], _out / f"{sequence}-{tid}.fits")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--backend", required=True, choices=("scalar", "torch-cpu", "a100")
@@ -56,7 +56,7 @@ def main():
         help="Record node-hours for an exclusively allocated Slurm node",
     )
     parser.add_argument("--out", required=True, type=Path)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     manifest, cfg = read_manifest()
     targets = [t for t in manifest["targets"] if t["representative"]]
     jobs = list(enumerate(targets * args.repeats))

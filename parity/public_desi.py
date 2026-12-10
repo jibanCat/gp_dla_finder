@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 from parity.likelihood_checks import check_sightline, compare_final
+from parity.likelihood_tolerances import SELECTION_CUTS
 
 from gp_dla_finder import Config, load_model, load_sample_grid
 from gp_dla_finder.finder import Finder
@@ -138,6 +139,7 @@ def verify(manifest, config, backend, batch_size, out):
         "config_digest": cfg.digest,
         "provenance": cfg.likelihood_provenance,
         "host": platform.platform(),
+        "detection_thresholds": SELECTION_CUTS,
         "targets": reports,
         "passed": all(r["passed"] for r in reports),
     }

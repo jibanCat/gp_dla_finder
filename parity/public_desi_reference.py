@@ -13,9 +13,10 @@ from tools.build_prior_table import read_lya_catalogue
 from gp_dla_finder.catalogue import LEGACY_ABSORBER_COLUMNS
 
 
-def prior_inputs(cache):
+def prior_inputs(cache, out=None):
     los, ids, redshifts, columns = read_lya_catalogue(cache / "BOSSLyaDR9_cat.txt")
-    los_file, dla_file = cache / "los_catalog", cache / "dla_catalog"
+    out = cache if out is None else out
+    los_file, dla_file = out / "los_catalog", out / "dla_catalog"
     np.savetxt(los_file, los, fmt="%d")
     np.savetxt(
         dla_file,
@@ -98,7 +99,25 @@ def generate(directory, spec, targetid, sky, config, model, grid, priors, worker
             workers=workers,
             snapshot=capture,
         )
-    if int(result["target_ids"][0]) != targetid or len(traces) != 1:
+    if len(traces) != 1:
+        raise ValueError(f"upstream did not complete TARGETID {targetid}")
+    indices, final = reference_output(result, rows, targetid, config, directory)
+    passes, n_draws = traces[0]
+    gold = {
+        "passes": passes,
+        "draws": n_draws,
+        "winning_tuple": indices,
+        "final": final,
+    }
+    (directory / "gold.json").write_text(
+        json.dumps(gold, indent=2, allow_nan=False) + "\n"
+    )
+    return gold
+
+
+def reference_output(result, rows, targetid, config, directory):
+    """Extract the old GP's decisions and write its native catalogue."""
+    if int(result["target_ids"][0]) != targetid:
         raise ValueError(f"upstream did not complete TARGETID {targetid}")
     evidence = np.r_[
         result["log_likelihoods_no_dla"][0], result["log_likelihoods_dla"][0]
@@ -155,14 +174,4 @@ def generate(directory, spec, targetid, sky, config, model, grid, priors, worker
         "p_absorber": p,
         "columns": columns,
     }
-    passes, n_draws = traces[0]
-    gold = {
-        "passes": passes,
-        "draws": n_draws,
-        "winning_tuple": indices,
-        "final": final,
-    }
-    (directory / "gold.json").write_text(
-        json.dumps(gold, indent=2, allow_nan=False) + "\n"
-    )
-    return gold
+    return indices, final

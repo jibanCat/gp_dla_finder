@@ -178,3 +178,6 @@ directories to compare the backends at the same worker counts.
 The GPU command uses one node with four A100s. A local run reports
 spectra per host-hour. Each rate describes this frozen workload mix.
 [Perlmutter architecture](https://docs.nersc.gov/systems/perlmutter/architecture/)
+
+The M5 study includes individual DR1 spectrum decisions, complete function profiles
+and matched 1-, 2-, 4- and 8-worker measurements. [CPU validation report](reports/dr1_cpu/README.md)

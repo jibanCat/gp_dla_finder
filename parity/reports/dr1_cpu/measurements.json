@@ -1,0 +1,1147 @@
+{
+  "manifest_sha256": "4b7de9f650c4060a1626ebf8cdfab102df60da39cb13f6fd0e25eaad6efcbcbc",
+  "host_label": "Apple M5",
+  "reference": "d5b306e6e2c8d89cdb38a6201b690557f2798f28",
+  "protocol": {
+    "system": "macOS-27.0-arm64-arm-64bit",
+    "logical_cpus": 10,
+    "finder_source_tree": "00611de731f8f8a3d81b67cc6b46fddbc45d708e",
+    "python": "3.12.16",
+    "packages": {
+      "numpy": "2.2.6",
+      "scipy": "1.17.1",
+      "torch": "2.15.0",
+      "astropy": "7.2.4"
+    },
+    "threads": {
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "order": [
+      [
+        1,
+        "upstream",
+        1
+      ],
+      [
+        1,
+        "scalar",
+        4
+      ],
+      [
+        1,
+        "torch-cpu",
+        2
+      ],
+      [
+        1,
+        "upstream",
+        2
+      ],
+      [
+        1,
+        "scalar",
+        8
+      ],
+      [
+        1,
+        "torch-cpu",
+        4
+      ],
+      [
+        1,
+        "upstream",
+        4
+      ],
+      [
+        1,
+        "scalar",
+        1
+      ],
+      [
+        1,
+        "torch-cpu",
+        8
+      ],
+      [
+        1,
+        "upstream",
+        8
+      ],
+      [
+        1,
+        "scalar",
+        2
+      ],
+      [
+        1,
+        "torch-cpu",
+        1
+      ],
+      [
+        2,
+        "torch-cpu",
+        1
+      ],
+      [
+        2,
+        "scalar",
+        2
+      ],
+      [
+        2,
+        "upstream",
+        8
+      ],
+      [
+        2,
+        "torch-cpu",
+        8
+      ],
+      [
+        2,
+        "scalar",
+        1
+      ],
+      [
+        2,
+        "upstream",
+        4
+      ],
+      [
+        2,
+        "torch-cpu",
+        4
+      ],
+      [
+        2,
+        "scalar",
+        8
+      ],
+      [
+        2,
+        "upstream",
+        2
+      ],
+      [
+        2,
+        "torch-cpu",
+        2
+      ],
+      [
+        2,
+        "scalar",
+        4
+      ],
+      [
+        2,
+        "upstream",
+        1
+      ]
+    ],
+    "repeats_per_trial": 2
+  },
+  "backends": {
+    "scalar": {
+      "config_digest": "3d321e4f798c7809",
+      "provenance": {}
+    },
+    "torch-cpu": {
+      "config_digest": "353ba1567b5f3738",
+      "provenance": {
+        "likelihood_backend": "torch",
+        "likelihood_device": "cpu",
+        "likelihood_dtype": "float64",
+        "likelihood_batch_size": 128
+      }
+    }
+  },
+  "detection_thresholds": [
+    0.5,
+    0.9,
+    0.98
+  ],
+  "timing_targetids": [
+    "39627557057859548",
+    "39627557057860246",
+    "39627563026351739",
+    "39627563026352154",
+    "39627563026353307",
+    "39627563030546926",
+    "39627574959146871",
+    "39627580940223836"
+  ],
+  "spectra": {
+    "39627557057859548": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.25843246815462134,
+          "selected_model": 0,
+          "detections": [
+            false,
+            false,
+            false
+          ],
+          "catalogue_z_dla": []
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.2584324681546579,
+          "selected_model": 0,
+          "detections": [
+            false,
+            false,
+            false
+          ],
+          "catalogue_z_dla": []
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 1.0502709812953981e-13
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.2584324681546579,
+          "selected_model": 0,
+          "detections": [
+            false,
+            false,
+            false
+          ],
+          "catalogue_z_dla": []
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 9.094947017729282e-13,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 1.0502709812953981e-13
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627557057860246": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.999913485561802,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.539403838409145
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.999913485561893,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.539403838409145
+          ]
+        },
+        "fixed_work": {
+          "profiles": 20,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 9.092726571680032e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.999913485561893,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.539403838409145
+          ]
+        },
+        "fixed_work": {
+          "profiles": 20,
+          "max_abs_delta": 9.094947017729282e-13,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 4.547473508864641e-13,
+          "posterior": 9.092726571680032e-14
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627563026351739": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 1.0000000000000586,
+          "selected_model": 3,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.3361896881885538,
+            2.292192980957332,
+            2.901761341859207
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.9999999999999999,
+          "selected_model": 3,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.3361896881885538,
+            2.292192980957332,
+            2.901761341859207
+          ]
+        },
+        "fixed_work": {
+          "profiles": 40,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 3.3306690738754696e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 1.0,
+          "selected_model": 3,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.3361896881885538,
+            2.292192980957332,
+            2.901761341859207
+          ]
+        },
+        "fixed_work": {
+          "profiles": 40,
+          "max_abs_delta": 6.366462912410498e-12,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 1.5916157281026244e-12,
+          "posterior": 4.1616710078073993e-13
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627563026352154": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.6357949669993622,
+          "selected_model": 1,
+          "detections": [
+            true,
+            false,
+            false
+          ],
+          "catalogue_z_dla": [
+            3.213673359543946
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.6357949669992888,
+          "selected_model": 1,
+          "detections": [
+            true,
+            false,
+            false
+          ],
+          "catalogue_z_dla": [
+            3.213673359543946
+          ]
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 7.338574192772285e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.6357949669992888,
+          "selected_model": 1,
+          "detections": [
+            true,
+            false,
+            false
+          ],
+          "catalogue_z_dla": [
+            3.213673359543946
+          ]
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 4.547473508864641e-13,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 7.338574192772285e-14
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627563026353307": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.9986380820667986,
+          "selected_model": 2,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.832778653442414,
+            3.3858257204506286
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.9986380820667851,
+          "selected_model": 2,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.832778653442414,
+            3.3858257204506286
+          ]
+        },
+        "fixed_work": {
+          "profiles": 30,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 1.021405182655144e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.9986380820667848,
+          "selected_model": 2,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.832778653442414,
+            3.3858257204506286
+          ]
+        },
+        "fixed_work": {
+          "profiles": 30,
+          "max_abs_delta": 1.1368683772161603e-12,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 2.2737367544323206e-13,
+          "posterior": 5.295763827461997e-14
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627563030546926": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.999999999999955,
+          "selected_model": 4,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.6497191474481117,
+            2.420388225069371,
+            3.1051836643019533,
+            2.348809335871779
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 1.0,
+          "selected_model": 4,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.6497191474481117,
+            2.420388225069371,
+            3.1051836643019533,
+            2.348809335871779
+          ]
+        },
+        "fixed_work": {
+          "profiles": 40,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 4.4297898682543746e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.9999999999999999,
+          "selected_model": 4,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.6497191474481117,
+            2.420388225069371,
+            3.1051836643019533,
+            2.348809335871779
+          ]
+        },
+        "fixed_work": {
+          "profiles": 40,
+          "max_abs_delta": 7.457856554538012e-11,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 7.958078640513122e-12,
+          "posterior": 1.4918274948705346e-13
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627574959146871": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.9999308515355826,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.283687176834191
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.9999308515355673,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.283687176834191
+          ]
+        },
+        "fixed_work": {
+          "profiles": 20,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 1.532107773982716e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.9999308515355673,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.283687176834191
+          ]
+        },
+        "fixed_work": {
+          "profiles": 20,
+          "max_abs_delta": 9.094947017729282e-13,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 2.2737367544323206e-13,
+          "posterior": 1.532107773982716e-14
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627580940223836": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.9999999999999633,
+          "selected_model": 2,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.5186318207309966,
+            2.2203721713055105
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.9999999999999998,
+          "selected_model": 2,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.5186318207309966,
+            2.2203721713055105
+          ]
+        },
+        "fixed_work": {
+          "profiles": 30,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 3.530509218307998e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.9999999999999998,
+          "selected_model": 2,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.5186318207309966,
+            2.2203721713055105
+          ]
+        },
+        "fixed_work": {
+          "profiles": 30,
+          "max_abs_delta": 9.094947017729282e-13,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 3.410605131648481e-13,
+          "posterior": 3.175237850427948e-14
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627586921302395": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.8782265010975682,
+          "selected_model": 1,
+          "detections": [
+            true,
+            false,
+            false
+          ],
+          "catalogue_z_dla": [
+            2.6263062019348102
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.8782265010975687,
+          "selected_model": 1,
+          "detections": [
+            true,
+            false,
+            false
+          ],
+          "catalogue_z_dla": [
+            2.6263062019348102
+          ]
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 5.551115123125783e-16
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.878226501097593,
+          "selected_model": 1,
+          "detections": [
+            true,
+            false,
+            false
+          ],
+          "catalogue_z_dla": [
+            2.6263062019348102
+          ]
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 1.1368683772161603e-12,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 2.2737367544323206e-13,
+          "posterior": 2.4868995751603507e-14
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627610912723000": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.9911916924943238,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.6202540052626198
+          ]
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.9911916924943129,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.6202540052626198
+          ]
+        },
+        "fixed_work": {
+          "profiles": 20,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 1.0880185641326534e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.9911916924943138,
+          "selected_model": 1,
+          "detections": [
+            true,
+            true,
+            true
+          ],
+          "catalogue_z_dla": [
+            2.6202540052626198
+          ]
+        },
+        "fixed_work": {
+          "profiles": 20,
+          "max_abs_delta": 1.3642420526593924e-12,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 1.1368683772161603e-13,
+          "posterior": 9.992007221626409e-15
+        },
+        "first_resampling_divergence": null
+      }
+    },
+    "39627616906380652": {
+      "upstream": {
+        "decision": {
+          "p_absorber": 0.488147500544301,
+          "selected_model": 0,
+          "detections": [
+            false,
+            false,
+            false
+          ],
+          "catalogue_z_dla": []
+        }
+      },
+      "scalar": {
+        "decision": {
+          "p_absorber": 0.4881475005443386,
+          "selected_model": 0,
+          "detections": [
+            false,
+            false,
+            false
+          ],
+          "catalogue_z_dla": []
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 0.0,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 0.0,
+          "posterior": 3.941291737419306e-14
+        },
+        "first_resampling_divergence": null
+      },
+      "torch-cpu": {
+        "decision": {
+          "p_absorber": 0.48814750054422495,
+          "selected_model": 0,
+          "detections": [
+            false,
+            false,
+            false
+          ],
+          "catalogue_z_dla": []
+        },
+        "fixed_work": {
+          "profiles": 10,
+          "max_abs_delta": 9.094947017729282e-13,
+          "passed": true
+        },
+        "end_to_end_max_abs_delta": {
+          "log_evidence": 4.547473508864641e-13,
+          "posterior": 1.5298873279334657e-13
+        },
+        "first_resampling_divergence": null
+      }
+    }
+  },
+  "stages": {
+    "scalar": {
+      "run": {
+        "calls": 8,
+        "nanoseconds": 48669893541
+      },
+      "fit_tau_0": {
+        "calls": 8,
+        "nanoseconds": 151900041
+      },
+      "one_absorber_log_evidence": {
+        "calls": 8,
+        "nanoseconds": 12234880291
+      },
+      "_refine_filter_scan": {
+        "calls": 8,
+        "nanoseconds": 12169412499
+      },
+      "_score_profiles": {
+        "calls": 28,
+        "nanoseconds": 48426116247
+      },
+      "log_mvnpdf_low_rank": {
+        "calls": 154202,
+        "nanoseconds": 36646102913
+      },
+      "write_legacy_catalogue": {
+        "calls": 8,
+        "nanoseconds": 121054500
+      },
+      "voigt_absorption": {
+        "calls": 170383,
+        "nanoseconds": 8831406877
+      },
+      "multi_absorber_rungs": {
+        "calls": 14,
+        "nanoseconds": 24066679917
+      }
+    },
+    "torch-cpu": {
+      "run": {
+        "calls": 8,
+        "nanoseconds": 11720456582
+      },
+      "fit_tau_0": {
+        "calls": 8,
+        "nanoseconds": 154979416
+      },
+      "one_absorber_log_evidence": {
+        "calls": 8,
+        "nanoseconds": 2704875208
+      },
+      "_refine_filter_scan": {
+        "calls": 8,
+        "nanoseconds": 2711431500
+      },
+      "_score_profiles": {
+        "calls": 28,
+        "nanoseconds": 11473207458
+      },
+      "log_mvnpdf_low_rank": {
+        "calls": 72,
+        "nanoseconds": 18209171
+      },
+      "write_legacy_catalogue": {
+        "calls": 8,
+        "nanoseconds": 107707876
+      },
+      "voigt_absorption": {
+        "calls": 170383,
+        "nanoseconds": 8663662625
+      },
+      "prepare_profile_likelihood": {
+        "calls": 26,
+        "nanoseconds": 31759919
+      },
+      "score": {
+        "calls": 1220,
+        "nanoseconds": 2331109039
+      },
+      "multi_absorber_rungs": {
+        "calls": 14,
+        "nanoseconds": 6101081999
+      }
+    }
+  },
+  "timings": [
+    {
+      "trial": 1,
+      "mode": "upstream",
+      "workers": 1,
+      "completed": 16,
+      "seconds": 114.45409279200248
+    },
+    {
+      "trial": 1,
+      "mode": "scalar",
+      "workers": 4,
+      "completed": 16,
+      "seconds": 40.74622033297783
+    },
+    {
+      "trial": 1,
+      "mode": "torch-cpu",
+      "workers": 2,
+      "completed": 16,
+      "seconds": 15.395383791008499
+    },
+    {
+      "trial": 1,
+      "mode": "upstream",
+      "workers": 2,
+      "completed": 16,
+      "seconds": 69.62253533297917
+    },
+    {
+      "trial": 1,
+      "mode": "scalar",
+      "workers": 8,
+      "completed": 16,
+      "seconds": 34.65614133302006
+    },
+    {
+      "trial": 1,
+      "mode": "torch-cpu",
+      "workers": 4,
+      "completed": 16,
+      "seconds": 11.915789040998789
+    },
+    {
+      "trial": 1,
+      "mode": "upstream",
+      "workers": 4,
+      "completed": 16,
+      "seconds": 46.88017270900309
+    },
+    {
+      "trial": 1,
+      "mode": "scalar",
+      "workers": 1,
+      "completed": 16,
+      "seconds": 101.84710991600878
+    },
+    {
+      "trial": 1,
+      "mode": "torch-cpu",
+      "workers": 8,
+      "completed": 16,
+      "seconds": 11.570390667009633
+    },
+    {
+      "trial": 1,
+      "mode": "upstream",
+      "workers": 8,
+      "completed": 16,
+      "seconds": 36.27337712497683
+    },
+    {
+      "trial": 1,
+      "mode": "scalar",
+      "workers": 2,
+      "completed": 16,
+      "seconds": 64.16615716699744
+    },
+    {
+      "trial": 1,
+      "mode": "torch-cpu",
+      "workers": 1,
+      "completed": 16,
+      "seconds": 26.80545504199108
+    },
+    {
+      "trial": 2,
+      "mode": "torch-cpu",
+      "workers": 1,
+      "completed": 16,
+      "seconds": 26.086058834014693
+    },
+    {
+      "trial": 2,
+      "mode": "scalar",
+      "workers": 2,
+      "completed": 16,
+      "seconds": 62.10777687499649
+    },
+    {
+      "trial": 2,
+      "mode": "upstream",
+      "workers": 8,
+      "completed": 16,
+      "seconds": 36.4905531250115
+    },
+    {
+      "trial": 2,
+      "mode": "torch-cpu",
+      "workers": 8,
+      "completed": 16,
+      "seconds": 11.181232542003272
+    },
+    {
+      "trial": 2,
+      "mode": "scalar",
+      "workers": 1,
+      "completed": 16,
+      "seconds": 103.55080316599924
+    },
+    {
+      "trial": 2,
+      "mode": "upstream",
+      "workers": 4,
+      "completed": 16,
+      "seconds": 47.06979662500089
+    },
+    {
+      "trial": 2,
+      "mode": "torch-cpu",
+      "workers": 4,
+      "completed": 16,
+      "seconds": 12.961449124995852
+    },
+    {
+      "trial": 2,
+      "mode": "scalar",
+      "workers": 8,
+      "completed": 16,
+      "seconds": 36.75293633399997
+    },
+    {
+      "trial": 2,
+      "mode": "upstream",
+      "workers": 2,
+      "completed": 16,
+      "seconds": 73.10413754198817
+    },
+    {
+      "trial": 2,
+      "mode": "torch-cpu",
+      "workers": 2,
+      "completed": 16,
+      "seconds": 16.16029833399807
+    },
+    {
+      "trial": 2,
+      "mode": "scalar",
+      "workers": 4,
+      "completed": 16,
+      "seconds": 43.98990975000197
+    },
+    {
+      "trial": 2,
+      "mode": "upstream",
+      "workers": 1,
+      "completed": 16,
+      "seconds": 121.67939845801448
+    }
+  ]
+}

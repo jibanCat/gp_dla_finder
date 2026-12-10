@@ -41,6 +41,18 @@ def test_two_parity_contracts(tmp_path, case, record_property):
     assert report["passed"], report
     assert report["fixed_work"]["profiles"] > 0
     gold = json.loads((tmp_path / "gold.json").read_text())
+    measured = report["end_to_end"]["spectrum"]
+    assert measured["detections"] == gold["final"]["discrete"]["detections"]
+    assert measured["selected_model"] == gold["final"]["discrete"]["selected"]
+    assert measured["p_absorber"] == pytest.approx(
+        gold["final"]["p_absorber"], abs=1e-10
+    )
+    np.testing.assert_allclose(
+        measured["catalogue_z_dla"],
+        gold["final"]["columns"]["Z_DLA"],
+        atol=1e-10,
+        rtol=0,
+    )
     assert (
         gold["final"]["discrete"]["selected"] == {"null": 0, "one": 2, "four": 4}[case]
     )
