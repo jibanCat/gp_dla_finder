@@ -1,14 +1,14 @@
-# FILTER: fast screening, not full-grid evidence
+# FILTER screening and adaptive model comparison
 
-FILTER is useful for a quick first pass through many spectra. It does not give
-the same calculation as the full grid, so you should treat it as a screening
-method. This page shows what it computes and how large the differences were in
-our constructed test set.
+FILTER provides a quick single-absorber screen and an adaptive multi-absorber
+search. The measurements below compare the single-absorber screen against the
+full grid. The DESI multi-absorber comparison has its own controls and stopping
+rules.
 
 :::{important}
 **FILTER is opt-in.** This package’s DESI presets use the full configured
-QMC grid. You have to request FILTER explicitly, and its output remains labeled
-`filter` in the `Result`, each catalog row, and the run record.
+QMC grid. Request FILTER explicitly with `filter_low_likelihood=True`.
+`Result.evidence_mode`, extended FITS and structured JSON identify the mode.
 
 ```python
 Config.desi_y3(max_absorbers=1)  # full grid (default)
@@ -18,7 +18,7 @@ Config.desi_y3(max_absorbers=1, filter_low_likelihood=True)  # opt-in screening
 
 ## A note on the word "exact"
 
-The name `mode="exact"` is there for API compatibility. In practice, it means
+The output label `evidence_mode="exact"` is there for API compatibility. It means
 *use the whole configured QMC grid instead of a prefix*. It does not mean an
 analytic integral, zero numerical error, or proven convergence.
 
@@ -26,29 +26,29 @@ For v0.1, we use the **100,000-sample full-grid result** as a practical
 reference. It is already slow on a laptop, and the result still changes between
 10,000 and 100,000 samples, so this should not be read as proof of convergence.
 
-## What FILTER computes
+## Single-absorber screening
 
-For the **one-absorber** evidence, FILTER uses a fixed prefix. With the Lyman
-continuum disabled, its evidence matches the reference `FILTER=1` result bitwise. The
-region-of-interest refinement does not contribute at $k = 1$; the calculation
-uses the same quasi-Monte-Carlo estimator restricted to the first
-`max(num_samples // 20, 5000)` grid points.
+With `max_absorbers=1`, FILTER evaluates the M1 evidence on a fixed grid prefix.
+With the Lyman continuum disabled, its evidence matched the reference `FILTER=1`
+result bitwise on the tested spectra. For a grid of size `N`, the prefix has
+`min(N, max(N // 20, filter_n_initial_floor))` points. The default floor is
+5,000. The screening score is the prefix M1 log evidence minus the M0 log
+evidence.
 
 This has two practical consequences:
 
 * **The saving is not 20× everywhere.** The 5000-sample floor gives ~2× at
   the 10,000-sample operating point, ~10× at 50,000, and reaches ~20× only at
   100,000;
-* **The error is deterministic.** A prefix of a low-discrepancy sequence remains
-  low-discrepancy. Its error is much smaller than the error from a random
-  subsample, but it does not average away.
+* **The prefix estimate is deterministic.** Repeating the run on the same
+  spectrum and grid evaluates the same set of points.
 
 
 ![Configured sample budget against the number of samples FILTER evaluates, showing a fixed 5,000-sample prefix at every budget](_static/figures/filter-prefix-universal.svg)
 
-*The 5,000-sample floor in `max(num_samples // 20, 5000)`, computed with `coarse_scan_size`. At the 10,000- and 100,000-sample operating points, FILTER evaluates the same prefix. The speedup grows while the estimate remains unchanged.*
+*At the 10,000- and 100,000-sample operating points, `coarse_scan_size` selects the same 5,000-point prefix. Increasing the grid budget makes the full-grid comparison more expensive.*
 
-## Raising `num_samples` does not improve a FILTER result
+## M1 estimates with identical 5,000-point prefixes
 
 At both the 10,000- and 100,000-sample operating points, FILTER evaluated
 **exactly 5000 samples** and returned the same answer: identical posteriors to
@@ -59,9 +59,9 @@ The full-grid estimator continues to change. Its posterior for the marginal
 case increases from 0.5008 at 10,000 samples to 0.5176 at 100,000 samples.
 
 :::{important}
-The gap between the two therefore **grows** with `num_samples`. A larger grid
-changes only the full-grid result. FILTER appears faster by comparison, but the
-screening calculation itself has not improved.
+In this comparison the larger grid changes only the full-grid result. Changing
+the prefix changes the samples entering M1. An adaptive M2–M4 search can also
+change when the grid outside an identical prefix changes.
 :::
 
 ## Runtime and measured differences
@@ -105,13 +105,12 @@ use `log Z`.
 three cases, with two separated, two blended, and strong-plus-weak absorbers,
 showed no classification differences and changed by at most 21 nat. The model
 selection in this comparison uses the null and one-absorber models and reports
-at most one candidate per spectrum. The experimental full-grid ladder can fit
-up to four absorbers, as described in {doc}`lls`.
+at most one candidate per spectrum. Both the experimental full-grid search
+and the adaptive multi-absorber FILTER search can fit up to four.
 
 :::{warning}
-If you need model comparison, a column-density distribution fit, an
-evidence-weighted stack, or a posterior near a decision threshold, rerun the
-full-grid path. FILTER is mainly for the rough first look.
+For scientific analyses sensitive to the M1 evidence, including selection near
+a decision threshold, compare the prefix result against a full-grid run.
 :::
 
 :::{note}
@@ -122,12 +121,67 @@ useful conclusion is that decision differences do occur and can go in either
 direction. FILTER remains supported, opt-in, and provisional.
 :::
 
+## DESI FILTER with two through four absorbers
+
+```python
+from gp_dla_finder import Config
+from gp_dla_finder.finder import Finder, results_to_catalogue
+
+config = Config.desi_y3(
+    max_absorbers=4,
+    experimental_multi_absorber=True,
+    filter_low_likelihood=True,
+    multi_absorber_convolution="legacy",
+    include_lyman_limit=False,
+)
+result = Finder(config).run(spectrum, targetid=targetid)
+print(result.ladder.log_evidences, result.ladder.selected_model)
+catalogue = results_to_catalogue([result], detection_threshold=0.0)
+```
+
+The upstream LOA V1 launcher searches one H I family with up to four
+absorbers. It enables empirical-Bayes mean-flux fitting and baseline stopping.
+The comparison selects historical instrumental broadening and disables continuum
+opacity. General multi-absorber science fits use `auto` to broaden the product
+of transmissions once. In the example, a threshold of zero exports the winning
+model's components, as the DESI writer does. A winning null produces zero
+absorber rows. A positive threshold applies an additional catalogue selection.
+[Upstream LOA configuration](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48)
+
+The first 5,000 of the 50,000 grid points determine the M1 evidence and its
+screening score. A prefix sample whose shifted log likelihood exceeds the
+prior-adjusted null opens a redshift neighbourhood of ±0.02. Additional M1
+samples in those neighbourhoods contribute to resampling and candidate
+selection. M2–M4 evaluate retained proposals outside the prefix. Their evidence
+combines the retained and rejected regions according to their prior mass.
+With baseline stopping, a model below the adjusted null or a decline from the
+previous absorber model ends the search after the current model. Remaining
+rungs have missing evidence and `evaluated=False` in structured results.
+[Upstream FILTER estimator and stopping rules](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L708-L1082)
+
+An empty retained region normally ends the ladder after M1. Enabling
+`filter_empty_mask_fallthrough` uses the full grid for the M1 integral in this
+case. `screening_n_evaluated` and `screening_score` still describe the prefix,
+and `n_evaluated` describes the M1 evidence integral.
+
+### Catalogue error columns
+
+DESI-compatible, lines-only multi-absorber FILTER with reference arithmetic,
+legacy broadening and the DESI kernel reproduces the upstream local RMS.
+For each selected component, the calculation uses the M1 likelihood samples
+within `|Δz| < 0.1` and `|Δlog₁₀ NHI| < 0.5 dex`. It takes the square root of
+the likelihood-weighted mean squared distance from the selected component in
+each coordinate. For an M4 result, each of the four widths still uses the M1
+sample distribution. The widths can be dominated by a single grid point.
+The result provenance contains `parameter_error_method=desi_m1_local_rms`.
+[Upstream estimator](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/compute_1sigma_errors.py#L113-L191)
+
 ## The screening score
 
-In FILTER mode, each absorber row carries `GPDLF_SCREENING_SCORE`, the prefix log
-Bayes factor for absorber over null. Use it as a **ranking statistic**, not a
-probability or full-grid evidence. In full-grid mode it is `NaN`, which just
-means that no screening step was run.
+`GPDLF_SCREENING_SCORE` in extended FITS, and `screening_score` in structured
+JSON, preserve the prefix log Bayes factor of M1 against M0. This ranking
+statistic can differ from the final log Bayes factor after refinement. A direct
+full-grid fit has no screening history and leaves the score unavailable.
 
 ## Reproducing it
 

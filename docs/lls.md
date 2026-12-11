@@ -202,10 +202,13 @@ With multiple absorbers, `multi_absorber_convolution="auto"` selects the joint
 rule for both lines-only and continuum-enabled fits. Set
 `multi_absorber_convolution="legacy"` to reproduce historical DESI broadening.
 Single-component and unbroadened fits have no ordering ambiguity. The full
-ladder uses one seeded sequential-resampling stream. Its proposal and model
+ladder uses one seeded sequential-resampling stream. The historical
+`min_z_separation_kms=3000` guard rejects pairs whose raw redshift difference
+satisfies `abs(Δz) < 3000/c` (about 0.0100). Its proposal and model
 penalties follow the [pinned reference](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L457-L600).
 An exhausted rung and the unattempted higher rungs have NaN log evidence.
-Exported runs record joint broadening in `GPDLF_EXPERIMENTAL` as `joint_lsf`.
+Extended FITS and structured JSON record joint broadening in
+`GPDLF_EXPERIMENTAL` as `joint_lsf`.
 The structured catalogue carries each rung and the winning multiplicity.
 
 ## Reading the coverage flag
@@ -222,13 +225,15 @@ uses the threshold cross section and counts on the ionizing side.
 | `blue_only` | All $\lambda\leq E$ | The ionizing-side attenuation is included, with no red-side comparison. |
 | `None` | The continuum is off, or no candidate is available | The flag is inapplicable. A skipped run has no candidate row. |
 
-`result.n_lls_edges_bracketed` gives the number of actually evaluated M1
-grid points with `both_sides`. Divide by `result.n_evaluated` for the sampled
-coverage fraction. Masked pixels, zero-weight pixels and padding do not count.
+`result.n_lls_edges_bracketed` counts `both_sides` grid points in the **M1
+evidence integral**. Divide by `result.n_evaluated` for that sample's coverage
+fraction. Adaptive FILTER ordinarily uses the screening prefix for this count.
+Additional M1 proposals used only for candidate selection lie outside it. Masked pixels, zero-weight pixels and padding do not count.
 The flag records geometry. It imposes no redshift cut or S/N threshold.
 The per-candidate flag and per-spectrum count are available on the Python
-`Result`. An exported catalogue from a run with the switch on records
-`stobbe-hi-1s-v2` in its `GPDLF_EXPERIMENTAL` run field. The enabled
+`Result`. With the switch enabled, extended FITS and structured JSON record
+`stobbe-hi-1s-v2` in the `GPDLF_EXPERIMENTAL` run field. The strict legacy
+FITS layout omits that field. The enabled
 configuration digest includes the profile version. Earlier `stobbe-hi-1s-v1`
 results used the 911.7641 Å edge.
 

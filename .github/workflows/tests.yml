@@ -51,6 +51,8 @@ jobs:
       - run: pytest -q
 
   catalogue-io:
+    permissions:
+      contents: read
     # PI ruling, increment-13 correction 1. The `dev` extra does not install
     # astropy, and tests/test_catalogue.py skips its whole module without it — so
     # the green matrix reported those tests as SKIPPED while the review package
@@ -69,7 +71,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install --upgrade pip
-      - run: pip install -e '.[dev,desi]'
+      - run: pip install -e '.[dev,desi,plot]'
 
       - name: astropy must actually be importable
         run: python -c "import astropy; print('astropy', astropy.__version__)"
@@ -125,6 +127,26 @@ jobs:
         with:
           name: catalogue-test-report
           path: catalogue-report.txt
+
+      - name: Fetch the pinned DESI catalogue reference
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jibanCat/desi_gpy_dla_detection
+          ref: d5b306e6e2c8d89cdb38a6201b690557f2798f28
+          path: build/desi-filter-reference
+          persist-credentials: false
+
+      - name: Compare FILTER evidence, stopping and all legacy FITS columns
+        env:
+          GP_DLA_FINDER_REFERENCE: ${{ github.workspace }}/build/desi-filter-reference
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+          MPLBACKEND: Agg
+        run: |
+          chmod -R a-w "$GP_DLA_FINDER_REFERENCE"
+          python -m pytest -q parity/test_desi_filter_catalogue.py
+          test -z "$(git --no-optional-locks -C "$GP_DLA_FINDER_REFERENCE" status --porcelain)"
 
   backend-acceptance:
     # The STABLE reference for backend agreement (PI ruling N62).

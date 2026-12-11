@@ -38,27 +38,24 @@ rows** sharing a ``TARGETID``, with ``DLAID`` values ``<targetid>000`` and
 
 Legacy semantics
 ----------------
-The reference implementation defines the probability columns independently
-(``dlasearch.py``, in the per-absorber loop):
+For a multi-absorber ladder, the Finder follows the DESI writer
+(``dlasearch.py``). The log joint for model k is log evidence plus log model
+prior. Normalising the finite log joints gives the model posteriors.
 
-* ``P_DLA`` and ``P_NULL`` are **spectrum-level** scalars, repeated unchanged on
-  every absorber row of that spectrum;
-* ``LOGP_DLA`` is ``log_posteriors_dla[n]`` — a **per-absorber-index** quantity,
-  the log posterior of the *n*-absorber model, not the log of ``P_DLA``;
-* ``LOGP_NULL`` is a spectrum-level scalar;
-* ``MODEL_P`` is ``model_posteriors[1 + num_subdla + n]``, the posterior of the
-  specific absorber-count model.
+* ``P_DLA`` sums the posterior over evaluated absorber models. ``P_NULL`` is
+  its complement. Both values apply to the spectrum and repeat on every row.
+* ``LOGP_NULL`` is the M0 log joint. On zero-based absorber row n,
+  ``LOGP_DLA`` is the M(n+1) log joint and ``MODEL_P`` is its posterior.
 
-These quantities coincide only in special cases and diverge when more than one
-absorber is modeled. We therefore preserve all five independently.
+For a single-absorber run the Finder writes the normalised binary log
+posteriors to ``LOGP_DLA`` and ``LOGP_NULL``, and ``MODEL_P`` equals ``P_DLA``.
 
 ``Z_DLA_ERR`` and ``NHI_ERR``
 -----------------------------
 Present in **both** products, because the reference produces them and downstream
-readers expect the columns. The row model accepts and preserves them when a
-validated estimator supplies a value. Until this package has such an estimator
-they are written as documented **NaN**. The optional ``emcee`` validation samples
-do not by themselves define a production uncertainty.
+readers expect the columns. DESI reference FILTER can supply a local M1 RMS
+width for each selected component. The FITS header identifies this estimator.
+Unmeasured widths are NaN internally.
 
 Other invariants
 ----------------
@@ -109,6 +106,7 @@ __all__ = [
 #: keyed on the major version is unaffected -- but a reader that looked for
 #: ``MODELS`` in FITS must now read the JSON.
 CATALOGUE_SCHEMA_VERSION = "1.2"
+DESI_FILTER_RMS = "desi_m1_local_rms"
 
 #: Every state an attempted spectrum can end in. A catalogue that cannot
 #: distinguish them cannot support population statistics: "no absorber found" and
@@ -144,8 +142,8 @@ class Column:
     #: True when the column exists to satisfy an existing downstream reader and
     #: its meaning is fixed by history rather than by this package.
     legacy: bool = False
-    #: True when the column may be absent from the extended product because the
-    #: quantity has no validated estimator yet.
+    #: Marks a width whose interpretation depends on the supplied estimator.
+    #: Both FITS products include the column even when the width is unavailable.
     provisional: bool = False
 
 
@@ -185,8 +183,7 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "Z_DLA_ERR",
         "float64",
         None,
-        "Uncertainty on Z_DLA. NaN unless a validated estimator supplied it; "
-        "this package does not yet have one.",
+        "Redshift width. DESI reference FILTER records a local M1 RMS.",
         legacy=True,
         provisional=True,
     ),
@@ -203,7 +200,7 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "NHI_ERR",
         "float64",
         None,
-        "Uncertainty on NHI, in dex. NaN unless a validated estimator supplied it.",
+        "Column-density width in dex. DESI reference FILTER records a local M1 RMS.",
         legacy=True,
         provisional=True,
     ),
@@ -220,8 +217,8 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "P_DLA",
         "float64",
         None,
-        "Spectrum-level posterior probability of the absorber model, repeated on "
-        "each absorber row. Legacy meaning; NOT an evidence.",
+        "Spectrum-level probability of at least one absorber, summed over the "
+        "evaluated absorber models and repeated on every row.",
         legacy=True,
     ),
     Column(
@@ -235,24 +232,24 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "LOGP_DLA",
         "float64",
         None,
-        "log posterior of the n-absorber model (reference log_posteriors_dla[n]). "
-        "PER-ABSORBER-INDEX and NOT log(P_DLA); carried independently.",
+        "Multi-absorber ladder: log evidence plus log prior for M(n+1) on "
+        "zero-based row n. Single-absorber run: normalised M1 log posterior.",
         legacy=True,
     ),
     Column(
         "LOGP_NULL",
         "float64",
         None,
-        "Spectrum-level log posterior of the no-absorber model. Legacy.",
+        "Multi-absorber ladder: M0 log evidence plus log prior. "
+        "Single-absorber run: normalised M0 log posterior.",
         legacy=True,
     ),
     Column(
         "MODEL_P",
         "float64",
         None,
-        "Posterior of this absorber-count model (reference "
-        "model_posteriors[1 + num_subdla + n]). A MODEL-level quantity carried on "
-        "the absorber row it belongs to.",
+        "Posterior probability of M(n+1) on zero-based absorber row n, "
+        "normalised over the evaluated models.",
         legacy=True,
     ),
     # --- extensions, all new names -----------------------------------------
@@ -260,8 +257,7 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "GPDLF_LOG_EVIDENCE_ABSORBER",
         "float64",
         None,
-        "log p(D | one absorber). A NEW field: the legacy LOGP_* columns are "
-        "posterior probabilities, not evidences, and must not be reused for this.",
+        "M1 log evidence, log p(D | one absorber), in the indicated evidence mode.",
     ),
     Column(
         "GPDLF_LOG_EVIDENCE_NULL",
@@ -281,19 +277,15 @@ ABSORBER_SCHEMA: tuple[Column, ...] = (
         "GPDLF_EVIDENCE_MODE",
         "str",
         None,
-        "'exact' or 'filter', PER ROW. When 'filter' the evidence columns on this "
-        "row hold APPROXIMATE SCREENING values, not exact evidences, and must not "
-        "be used for model comparison. A row cannot be built without this label.",
+        "Per-row inference mode. 'exact' uses the full configured grid. 'filter' "
+        "uses the M1 prefix estimate unless full-grid fallthrough is triggered.",
     ),
     Column(
         "GPDLF_SCREENING_SCORE",
         "float64",
         None,
-        "FILTER screening statistic: the log Bayes factor, absorber over null, "
-        "from the FILTER prefix estimate. A RANKING statistic -- deliberately "
-        "not named like a probability or an evidence, and not to be used as "
-        "either. Populated only in filter mode; NaN means NOT SCREENED, never "
-        "'screened and scored zero'.",
+        "FILTER prefix log Bayes factor for M1 over M0. Retained after optional "
+        "full-grid refinement. NaN when no screening stage ran.",
     ),
 )
 
@@ -355,7 +347,12 @@ SPECTRUM_SCHEMA: tuple[Column, ...] = (
         None,
         "log p(D | one absorber), in nats.",
     ),
-    Column("GPDLF_EVIDENCE_MODE", "str", None, "'exact' or 'filter'."),
+    Column(
+        "GPDLF_EVIDENCE_MODE",
+        "str",
+        None,
+        "'exact' or 'filter' for completed spectra, empty otherwise.",
+    ),
     Column(
         "GPDLF_QUALITY_FRACTION",
         "float64",
@@ -368,8 +365,8 @@ SPECTRUM_SCHEMA: tuple[Column, ...] = (
         "GPDLF_N_EVALUATED",
         "int64",
         None,
-        "QMC samples actually evaluated for THIS spectrum. Per spectrum because "
-        "FILTER can stop after different counts for different spectra.",
+        "QMC samples in this spectrum's M1 evidence integral. Additional FILTER "
+        "proposals and higher-model evaluations do not contribute to this count.",
     ),
     Column(
         "GPDLF_SCREENING_SCORE",
@@ -385,9 +382,8 @@ SPECTRUM_SCHEMA: tuple[Column, ...] = (
         "GPDLF_SCREENING_N_EVALUATED",
         "int64",
         None,
-        "Samples the screening stage evaluated; 0 when no screening stage ran. "
-        "Distinct from GPDLF_N_EVALUATED, which describes whichever stage "
-        "produced the evidence columns.",
+        "QMC samples in the initial M1 screening prefix, or 0 when no screening "
+        "stage ran. GPDLF_N_EVALUATED counts samples in the final M1 integral.",
     ),
 )
 
@@ -434,9 +430,8 @@ MODEL_SCHEMA: tuple[Column, ...] = (
         "GPDLF_MODEL_POSTERIOR",
         "float64",
         None,
-        "P(M_k | D), normalised over the models that completed. Zero here can "
-        "mean 'evaluated and very unlikely' OR 'never evaluated' -- read it "
-        "with GPDLF_MODEL_EVALUATED.",
+        "P(M_k | D) normalised over finite log joints. The Finder assigns zero "
+        "weight to unevaluated rungs. Read with GPDLF_MODEL_EVALUATED.",
     ),
     Column(
         "GPDLF_MODEL_EVALUATED",
@@ -483,7 +478,12 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "runs with the same digest computed the same thing whatever they are "
         "called; it is what the writer compares before combining results.",
     ),
-    Column("GPDLF_EVIDENCE_MODE", "str", None, "'exact' or 'filter'."),
+    Column(
+        "GPDLF_EVIDENCE_MODE",
+        "str",
+        None,
+        "Run evidence mode, or 'mixed' when completed spectra use different modes.",
+    ),
     Column("GPDLF_NUM_SAMPLES", "int64", None, "QMC grid size."),
     Column(
         "GPDLF_N_EVALUATED_CONFIGURED",
@@ -506,8 +506,7 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "int64",
         None,
         "Configured search limit per spectrum. A value of 1 compares M0 and M1. "
-        "Values from 2 through 4 specify the depth of the experimental "
-        "full-grid search. "
+        "Values from 2 through 4 allow a full-grid or adaptive FILTER ladder. "
         "The number of DLACAT rows sharing a TARGETID gives its detection count. "
         "P_DLA sums the probability of every evaluated absorber model.",
     ),
@@ -516,8 +515,10 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "str",
         None,
         "Comma-separated experimental features that were enabled, or empty. "
-        "'multi_absorber' enables the full-grid ladder up to GPDLF_MAX_DLAS. "
-        "'joint_lsf' broadens the product of intrinsic absorber transmissions.",
+        "'multi_absorber' enables the ladder up to GPDLF_MAX_DLAS. "
+        "'desi_adaptive_filter' enables the DESI adaptive search. "
+        "'joint_lsf' broadens the product of intrinsic absorber transmissions. "
+        "'desi_m1_local_rms' identifies DESI local M1 widths.",
     ),
     Column(
         "GPDLF_SEED",
@@ -591,10 +592,8 @@ def reference_dlaid(targetid: int, index: int) -> str:
 class AbsorberRow:
     """One absorber. Summary quantities only, by construction.
 
-    The five legacy probability fields are carried **independently**. None is
-    derived from another, because in the reference they are different quantities:
-    ``p_dla``/``p_null`` are spectrum-level, ``logp_dla`` is per-absorber-index,
-    and ``model_p`` is the posterior of that absorber-count model.
+    The five legacy probability fields follow the single- and multi-absorber
+    conventions documented in :data:`ABSORBER_SCHEMA`.
     """
 
     targetid: int
@@ -602,13 +601,13 @@ class AbsorberRow:
     z_qso: float
     z_dla: float
     nhi: float
-    #: Spectrum-level posterior of the absorber model, repeated on each row.
+    #: Spectrum-level posterior probability of at least one absorber.
     p_dla: float
     #: Spectrum-level posterior of the null model.
     p_null: float
-    #: log posterior of the n-absorber model. NOT log(p_dla).
+    #: Ladder M(n+1) log joint on zero-based row n, or binary M1 log posterior.
     logp_dla: float
-    #: Spectrum-level log posterior of the null model.
+    #: M0 log joint for a multi-absorber ladder, or binary M0 log posterior.
     logp_null: float
     #: Posterior of this absorber-count model.
     model_p: float
@@ -616,7 +615,7 @@ class AbsorberRow:
     log_evidence_null: float
     #: "exact" or "filter". Required: see EVIDENCE_MODES.
     evidence_mode: str
-    #: Uncertainties, when a validated estimator supplies them. NaN otherwise.
+    #: Reference local RMS or caller-supplied errors. Missing widths are NaN.
     z_dla_err: float = float("nan")
     nhi_err: float = float("nan")
     ra: float = float("nan")
@@ -640,8 +639,7 @@ class AbsorberRow:
             raise ValueError(
                 f"evidence_mode must be one of {EVIDENCE_MODES}, got "
                 f"{self.evidence_mode!r}. An evidence value without a mode label "
-                "cannot be written: a reader could not tell an exact evidence "
-                "from a FILTER screening value."
+                "cannot be written without the inference method."
             )
         if self.model_index < 1:
             raise ValueError(
@@ -688,9 +686,7 @@ class SpectrumRow:
     n_usable_pixels: int = 0
     ra: float = float("nan")
     dec: float = float("nan")
-    #: Samples actually evaluated for THIS spectrum. Recorded per spectrum because
-    #: FILTER can stop after different counts for different spectra, and a
-    #: run-level number would falsely claim one count for all of them.
+    #: Number of samples used for this spectrum's M1 evidence integral.
     n_evaluated: int = 0
     #: FILTER-prefix log Bayes factor. Carried on the SPECTRUM row, not only on
     #: absorber rows, so a screened spectrum that did not pass the detection

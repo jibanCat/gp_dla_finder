@@ -95,8 +95,8 @@ _EARLY_STOP_TO_REFERENCE = {
 class Config:
     """Everything the inference path reads, apart from the trained model.
 
-    Distances in velocity are given in km/s and converted internally, matching
-    the reference implementation's ``kms_to_z``.
+    Redshift offsets with a ``_kms`` suffix use the historical conversion
+    ``delta_z = kms / c``, with the speed of light expressed in km/s.
     """
 
     # --- rest-frame search window -------------------------------------------
@@ -121,7 +121,8 @@ class Config:
     #: by these velocities.
     max_z_cut_kms: float = 3000.0
     min_z_cut_kms: float = 3000.0
-    #: Minimum velocity separation between two absorbers in a multi-absorber model.
+    #: Reject pairs with an absolute redshift difference below this value
+    #: divided by c in km/s. The historical default gives a gap of about 0.01.
     min_z_separation_kms: float = 3000.0
     #: The absorber-existence prior counts catalogued quasars with
     #: ``z < z_qso + this``, expressed as a velocity.
@@ -130,7 +131,7 @@ class Config:
     # --- absorber model -------------------------------------------------------
     #: Maximum number of absorbers modelled per spectrum.
     max_absorbers: int = 4
-    #: Number of quasi-Monte-Carlo samples in the evidence integral.
+    #: Number of points in the configured quasi-Monte-Carlo sample grid.
     num_samples: int = 50_000
     #: Name of the QMC sample grid this operating point uses. Kept explicit so a
     #: preset never inherits a grid by accident.
@@ -146,20 +147,21 @@ class Config:
     log_nhi_prior_alpha: float = 0.97
 
     # --- evidence integration -------------------------------------------------
-    #: Evaluate the one-absorber evidence on a truncated prefix of the sample
-    #: grid instead of the whole configured grid.
+    #: Screen the one-absorber model on a uniform prefix of the sample grid.
+    #: A multi-absorber search then refines promising redshifts and applies
+    #: the configured early-stop rule to the evidence ladder.
     #:
     #: The package presets use the full grid by default. FILTER is an
-    #: optional screening approximation. It changed
+    #: optional approximation. Single-absorber screening changed
     #: classification in 3 of 15 constructed cases against the adopted 100k
     #: full-grid reference, so it is not interchangeable with the full-grid
     #: evidence. See ``docs/filter.md``.
     filter_low_likelihood: bool = False
-    #: Floor on the coarse-scan budget; the scan uses max(num_samples // 20, this).
+    #: Minimum M1 prefix size, capped at the total number of grid points.
     filter_n_initial_floor: int = 5000
-    #: When the coarse scan finds no viable region: False stops early with the
-    #: coarse 1-absorber evidence (deployed), True falls through to the full
-    #: sample set.
+    #: In multi-absorber FILTER, an empty retained region normally ends the
+    #: search at M1. Enable fallthrough to recompute M1 on the full grid and
+    #: apply the configured stopping rule.
     filter_empty_mask_fallthrough: bool = False
     #: Multi-absorber early-stop policy. ``"baseline"`` is deployed.
     early_stop_mode: EarlyStopMode = "baseline"
@@ -217,10 +219,9 @@ class Config:
     #: raises, so each workflow records the preset it started from.
     #: Use :meth:`desi_y3` or pass ``preset="custom"`` for a custom configuration.
     preset: str = _UNSET
-    #: Opt in to the experimental full-grid search for two through four absorbers.
-    #:
-    #: Set this together with ``max_absorbers`` and disable filtering. Recovery
-    #: of close pairs and low-signal absorbers in the M2 benchmark was limited.
+    #: Required when searching for two through four absorbers, for both the
+    #: full grid and adaptive FILTER. Recovery of close pairs and low-signal
+    #: absorbers in the M2 benchmark was limited.
     experimental_multi_absorber: bool = False
     #: The named preset this configuration STARTED from, kept even after
     #: scientifically consequential overrides.
@@ -244,6 +245,19 @@ class Config:
         if self.multi_absorber_convolution == "auto":
             return "joint"
         return self.multi_absorber_convolution
+
+    @property
+    def uses_desi_filter_rms(self) -> bool:
+        """Whether the reference DESI FILTER path supplies its M1 local widths."""
+        return (
+            self.max_absorbers >= 2
+            and self.filter_low_likelihood
+            and self.compatibility == DEFAULT_COMPATIBILITY
+            and self.broadening
+            and self.lsf_kernel == PRODUCTION_KERNEL
+            and self.resolved_multi_absorber_convolution == "legacy"
+            and not self.include_lyman_limit
+        )
 
     def __post_init__(self) -> None:
         if self.multi_absorber_convolution not in ("auto", "joint", "legacy"):
@@ -319,22 +333,15 @@ class Config:
 
     @property
     def evidence_mode(self) -> str:
-        """How the one-absorber evidence integral is evaluated.
+        """Integration mode recorded in result provenance.
 
-        ``"exact"`` evaluates the **whole configured sample grid** and is the
-        default for the package presets.
-
-        The name ``"exact"`` is an API compatibility label, not a mathematical
-        claim. It means "the package's full configured QMC-grid estimator" -- not
-        an analytic integral, not zero numerical error, and not a formal
-        convergence proof. The grid itself is finite and its own residual error
-        is unquantified (see ``docs/filter.md``).
-
-        ``"filter"`` evaluates only a prefix of that grid and is a **screening
-        approximation**. It must be requested explicitly; no full-grid preset
-        selects it. The chosen mode is a scientific choice, not an optimisation
-        detail, so it travels in result provenance and labels every value it
-        produces.
+        The default ``"exact"`` names the finite full-grid QMC estimator.
+        In ``"filter"`` mode a uniform prefix estimates the M1 evidence.
+        A multi-absorber search can score additional M1 proposals in retained
+        redshift regions and compute adaptive M2–M4 evidences with early
+        stopping. If empty-region fallthrough is enabled and that region is
+        empty, it recomputes M1 on the full grid. The screening score still
+        describes the original prefix.
         """
         return "filter" if self.filter_low_likelihood else "exact"
 
@@ -505,11 +512,9 @@ class Config:
     def _from_preset(cls, name: str, defaults: dict, overrides: dict) -> Config:
         """Build a preset, relabelling it if an override changes the numerics.
 
-        The classmethod path and :meth:`replace` follow ONE convention (PI
-        ``Config.desi_y3(filter_low_likelihood=True)`` is not the
-        canonical ``desi_y3`` and does not keep that name, exactly as
-        ``Config.desi_y3().replace(filter_low_likelihood=True)`` does not.
-        ``base_preset`` records where it started in both cases.
+        The classmethod and :meth:`replace` preserve the starting name in
+        ``base_preset``. A consequential override adds the ``+modified``
+        suffix to the effective preset unless the caller supplies a name.
         """
         consequential = {
             key: value
@@ -532,8 +537,9 @@ class Config:
         """Full-grid preset with the DESI Y3 model and column-density prior.
 
         Uses a common H I family over log column densities [17.2, 22.5].
-        The LOA V1 production launcher uses adaptive FILTER with up to four
-        absorbers and baseline early stopping.
+        For the controlled LOA V1 comparison, enable adaptive FILTER and
+        the multi-absorber opt-in, use four absorbers, and explicitly select
+        legacy convolution with the continuum off and baseline early stopping.
         """
         defaults = {
             "quality_policy": "desi-y3-reference",

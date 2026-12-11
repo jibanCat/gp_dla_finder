@@ -1,9 +1,10 @@
 # API reference
 
 :::{warning}
-The public API is **not frozen** and may change before v0.1. The supported
-Finder/Result path is M0 versus M1. The experimental full-grid Finder supports
-model ladders through M4 with optional H I continuum absorption.
+The public API may change in subsequent releases. `Finder()` compares M0 and M1.
+The experimental full-grid and adaptive FILTER paths can search through M4.
+The historical DESI comparison explicitly selects legacy broadening, lines only,
+and FILTER. See {doc}`filter`.
 :::
 
 ## Finder and results
