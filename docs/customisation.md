@@ -403,7 +403,8 @@ result = finder.run(spectrum, targetid=1)
 
 print(result.provenance["preset"])  # custom-boss-fast
 print(result.provenance["base_preset"])  # desi_y3_fast
-print(result.provenance["config_digest"])  # what actually decides comparability
+print(result.provenance["config_digest"])  # normalized configuration settings
+print(result.provenance["asset_digest"])  # numerical model, grid and prior
 ```
 
 Naming the preset yourself is worth the extra line. `desi_y3_fast+modified` tells
@@ -414,7 +415,7 @@ them what the run is.
 
 * **Training a new GP model.** The package loads trained models; it does not
   train them. That lives in the reference pipeline.
-* **A different absorber prior derived from your own catalog.** The loader takes
-  a packaged prior by name, and adding one is not yet a public API.
+* **Constructing an absorber prior from your own catalog.** To use an existing
+  prior table, pass `load_prior(path=...)` to `Finder(config, prior=...)`.
 * **Tuning the multi-absorber path.** It is experimental and opt-in, and the
   place to read about its limits is {doc}`caveats` rather than a tuning guide.

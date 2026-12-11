@@ -518,7 +518,8 @@ Results go to FITS through the catalog writer:
 
 Every result in one catalog must agree on its run-defining provenance, including
 the preset, model, prior, sample grid, backend, and compatibility profile. The
-file contains one run record, so incompatible results cannot be combined. The
+file contains one run record. Combining multiple results also requires a
+matching SHA-256 of their numerical model, grid and prior inputs. The
 evidence mode may be mixed; in that case the run is labeled `mixed` and each row
 retains its own mode.
 

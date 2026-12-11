@@ -289,6 +289,12 @@ def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
     assert not refined.candidate_diagnostics_available
     catalogue = results_to_catalogue([refined], detection_threshold=1.0)
     assert catalogue.run["GPDLF_EXPERIMENTAL"] == exact.provenance["lyman_continuum"]
+    assert catalogue.run["GPDLF_ASSET_DIGEST"] == exact.provenance["asset_digest"]
+    old_provenance = dict(exact.provenance)
+    del old_provenance["exact_assets_from_finder"]
+    old_refined = screened.refined(provenance=old_provenance, **scalars)
+    old_catalogue = results_to_catalogue([old_refined], detection_threshold=1.0)
+    assert old_catalogue.run["GPDLF_ASSET_DIGEST"] == exact.provenance["asset_digest"]
 
     with pytest.raises(ValueError, match="exact run's provenance"):
         screened.refined(**scalars)

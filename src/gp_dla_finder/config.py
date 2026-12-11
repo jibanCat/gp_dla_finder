@@ -453,9 +453,8 @@ class Config:
     def digest(self) -> str:
         """Stable short hash of :meth:`normalized`.
 
-        Two configurations with the same digest compute the same thing, whatever
-        they are called. Comparing digests is how results are checked for
-        compatibility before being combined into one catalogue.
+        This digest identifies the configuration settings. Catalogue assembly
+        also compares the numerical model, grid and prior via ``asset_digest``.
         """
         payload = json.dumps(self.normalized(), sort_keys=True, default=str)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
