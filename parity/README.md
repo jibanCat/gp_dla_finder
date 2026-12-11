@@ -177,8 +177,8 @@ python -m parity.public_desi regenerate --workers 2 --out build/dr1-regenerated
 
 Use the eight representative sightlines for timing. Run on one exclusively
 allocated node with the thread settings above and the same repeat count across
-backends. The CPU worker pool distributes complete spectra. The GPU pool keeps
-one process and Finder per visible A100. The wall clock covers worker and model
+backends. Both worker pools distribute complete spectra. Each GPU worker keeps
+one Finder on its assigned A100 and can share that GPU with other workers. The wall clock covers worker and model
 initialization, reading verified local spectra, the whole FILTER ladder, FITS
 output and readback. The report counts completed spectra and checks the measured
 outputs against gold. It excludes downloading the archive, queue time and fixture
@@ -191,7 +191,7 @@ benchmark JSON so the node count, allocated resources and exclusivity can be che
 ```sh
 python -m parity.public_desi_benchmark --whole-node --backend scalar --workers 128 --repeats 128 --out build/cpu128
 python -m parity.public_desi_benchmark --whole-node --backend scalar --workers 256 --repeats 128 --out build/cpu256
-python -m parity.public_desi_benchmark --whole-node --backend a100 --workers 4 --repeats 128 --out build/gpu4
+python -m parity.public_desi_benchmark --whole-node --backend a100 --workers-per-gpu 1 --repeats 128 --out build/gpu4
 ```
 
 The CPU commands each use one CPU node with 128 physical cores and 256 hardware
@@ -203,3 +203,67 @@ spectra per host-hour. Each rate describes this frozen workload mix.
 
 The M5 study includes individual DR1 spectrum decisions, complete function profiles
 and matched 1-, 2-, 4- and 8-worker measurements. [CPU validation report](reports/dr1_cpu/README.md)
+
+### Perlmutter A100 acceptance and projection
+
+From this checkout on Perlmutter, activate a Python environment with the project
+test and DESI dependencies, CUDA-enabled Torch, and `nsys` and `nvidia-smi` on
+`PATH`. Submit from the repository root with your GPU project account. The script
+requests one exclusive four-A100 node and uses the activated interpreter for all
+steps. It writes results under `$SCRATCH/gp-dla-a100/$SLURM_JOB_ID`.
+
+```sh
+sbatch -A "$GPU_ACCOUNT" parity/perlmutter_a100.sbatch
+```
+
+The default experiment has the following stages.
+
+1. Score the 240 frozen QMC tuples against the old GP and scalar implementation
+   on CUDA FP64. For each trial batch size, replay all 11 frozen DR1 spectra with
+   `FILTER=1, maxDLAs=4`. Check both fixed-work and end-to-end parity with the
+   existing tolerances and record the first resampling divergence.
+2. Run 1, 2, and 4 persistent spectrum workers per A100 at QMC batches of 64,
+   128, and 256. Each layout processes the same eight blind targets 32 times
+   (256 complete inferences per trial, 16 per worker on average at the largest
+   layout). Adjust `--repeats` to test sensitivity to startup and tail costs.
+   The second sweep reverses execution order. Count a result only after the
+   spectrum completes and its discrete decisions, ordered grid tuple and FITS
+   readback match gold. Per-GPU samples track utilization and memory during the
+   timing interval. Retain both trial rates and the pooled rate.
+3. Repeat the fastest observed layout independently. Use its confirmation rate for
+   a projection. In separate diagnostic replays of the baseline and selected
+   layouts, retain worker CPU and Voigt times, peak memory, and CUDA copy and
+   synchronization events. Host API durations may include waits and overlap device
+   copy times. Compare worker counts at fixed QMC batch size and batch sizes at
+   fixed worker count. A change smaller than the observed run-to-run spread needs
+   a longer replay. A low GPU duty cycle together with high Voigt CPU time supports
+   trying more persistent workers if CPU and memory headroom remain. Many small
+   transfers or waits with unused device capacity motivate a separate batching
+   experiment after worker scaling has been measured.
+
+`grid.json` indexes each result. `samples.xml` retains the raw paired scores.
+`parity-b*/report.json` records spectrum parity. The per-trial benchmark JSON
+and GPU CSV files hold validated throughput and telemetry. The profile directories
+and Nsight traces hold timing evidence. Save the corresponding allocation-level
+`sacct -X -j JOBID --format=JobIDRaw,State,AllocNodes,ElapsedRaw,AllocTRES` record
+after completion to account for all qualification work, failed attempts and idle
+tails.
+
+For an LOA-sized planning scenario, apply the measured confirmation invocation
+rate (including startup and golden validation) to an explicit input count.
+The historical calibration counted 942,946 QSOs and the delivered run took about
+34 CPU-node-hours. If those scopes match, the break-even is **27,734 validated
+spectra per GPU-node-hour**. The estimate scales the frozen workload mix. A survey
+forecast needs a HEALPix pilot with production I/O, representative refinement
+frequency, scheduling tails and delivery overhead. Mocks need their own pilot and
+eligible count. The upstream record gives about 36 CPU-node-hours each for London-0
+and 2LPT-1. [Historical run](https://github.com/jibanCat/desi_gpy_dla_detection/blob/a4d6374c5ce0d976e83f506d9a15226f78f6c9f9/slurm/nersc/production/README.md#L81-L135)
+
+```sh
+python -m parity.a100_projection "$SCRATCH/gp-dla-a100/$JOBID" --spectra 942946 --cpu-node-hours 34
+```
+
+The Apple M5 CPU runs this likelihood in FP64. PyTorch on its Metal GPU supports
+FP32 and rejects FP64 tensors. A Perlmutter result requires the four-A100 Slurm
+run above. [PyTorch MPS precision support](https://docs.pytorch.org/docs/main/notes/mps.html)
+· [Future launch-kit design](reports/nersc_launch_kit_plan.md)

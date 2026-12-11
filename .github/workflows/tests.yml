@@ -177,7 +177,7 @@ jobs:
         run: python -m pytest -q parity/test_likelihood_samples.py -o junit_family=legacy --junitxml=build/likelihood-samples.xml
       - name: Run generated controls and both public DR1 parity gates
         run: |
-          python -m pytest -q parity/test_torch_likelihood.py
+          python -m pytest -q parity/test_torch_likelihood.py parity/test_public_desi_benchmark.py parity/test_a100_grid.py
           python -m parity.public_desi check --backend scalar --out build/public-scalar
           python -m parity.public_desi check --backend torch-cpu --out build/public-torch
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

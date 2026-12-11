@@ -254,6 +254,29 @@ def spectrum_decision(final):
     }
 
 
+def grid_redshifts(finder, spectrum):
+    from gp_dla_finder.gp.spectrum import prepare_spectrum
+
+    prepared = prepare_spectrum(spectrum, finder.model, finder.config)
+    return finder.grid.sample_redshifts(
+        *evidence.absorber_search_window(prepared, finder.config)
+    )
+
+
+def ordered_grid_tuple(candidates, redshifts, grid):
+    """Identify each output candidate by its exact coordinates on the frozen grid."""
+    indices = []
+    for _, z, log_nhi in candidates:
+        # Finder takes scalar log10 when it builds a candidate.
+        matches = [
+            i
+            for i in np.flatnonzero(redshifts == z)
+            if float(np.log10(grid.nhi_samples[i])) == log_nhi
+        ]
+        indices.append(int(matches[0]) if len(matches) == 1 else None)
+    return indices
+
+
 def check_sightline(finder, spectrum, targetid, sky, frozen, output_fits):
     gold = json.loads((frozen / "gold.json").read_text())
     config = finder.config
@@ -268,21 +291,11 @@ def check_sightline(finder, spectrum, targetid, sky, frozen, output_fits):
     actual = final_science(result, sky, output_fits)
     issues = compare_final(gold["final"], actual)
     if "winning_tuple" in gold and result.completed:
-        from gp_dla_finder.gp.spectrum import prepare_spectrum
-
-        prepared = prepare_spectrum(spectrum, finder.model, config)
-        zs = finder.grid.sample_redshifts(
-            *evidence.absorber_search_window(prepared, config)
+        actual_tuple = ordered_grid_tuple(
+            actual["discrete"]["candidates"],
+            grid_redshifts(finder, spectrum),
+            finder.grid,
         )
-        actual_tuple = []
-        for candidate in result.absorber_candidates:
-            # Use the same scalar log10 as Finder when identifying an exact tuple.
-            matches = [
-                i
-                for i in np.flatnonzero(zs == candidate.grid_z_abs)
-                if float(np.log10(finder.grid.nhi_samples[i])) == candidate.grid_log_nhi
-            ]
-            actual_tuple.append(int(matches[0]) if len(matches) == 1 else None)
         if actual_tuple != gold["winning_tuple"]:
             issues.append("ordered winning grid tuple")
     deltas = {}
