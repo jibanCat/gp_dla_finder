@@ -237,9 +237,10 @@ configuration digest includes the profile version. Earlier `stobbe-hi-1s-v1`
 results used the 911.7641 Å edge.
 
 After screening, attach the matching full-grid fit with
-`screened.refined(full_result=exact)`. This also works for multiple absorbers,
-where the exact ladder is required. See
-{meth}`~gp_dla_finder.finder.Result.refined` for input checks.
+`screened.refined(full_result=exact)`. This is required for multiple absorbers
+and works with older results that lack `z_qso` in their provenance. For
+single-absorber scalar imports, see
+{meth}`~gp_dla_finder.finder.Result.refined` for the required metadata.
 
 ## Two SDSS DR16 sightlines
 
