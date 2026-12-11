@@ -91,3 +91,21 @@ To reproduce this pilot, run
 ```bash
 python tools/explorations/proposal_pilot.py
 ```
+
+## Does a dominant-set hit explain the error?
+
+The following figures replay the 192 runs above. Each point in the first figure is a complete estimate at the 1,024-pair budget. The dashed line marks where the preferred count changes on the near tie. The second figure shows how quickly the exact evidence accumulates when pairs are ranked by contribution.
+
+![Signed log-evidence errors by spectrum and proposal. Circles mark runs that sampled at least one pair in the dominant set. Crosses mark runs that missed them all.](../_static/figures/proposal-pilot-errors.png)
+
+In the near-tie adaptive arm, 29 of 32 runs sampled at least one dominant pair. Among those 29, 17 exceeded the 0.25-nat tolerance and 22 reversed the M1/M2 ordering. Seven of the 12 runs inside the accuracy band reversed the ordering too. The exact M2 lead of 0.0913 nat is smaller than the evidence tolerance.
+
+![Cumulative shares of exact M2 evidence. Ten pairs reach 90.63% on the near tie. One pair supplies 99.62% on the separated spectrum.](../_static/figures/proposal-pilot-concentration.png)
+
+On the separated spectrum the adaptive proposal hit the dominant pair three times. The run that found it during the paid pilot had a signed log error of −0.00275 nat. The other two first found it in the second stage and had errors of +2.25 and +2.30 nats. A pair found in the pilot contributes its known value once. A pair sampled from the complement receives its inverse inclusion-probability weight.
+
+To reproduce both figures with the package’s `plot` extra installed, run
+
+```bash
+python tools/explorations/plot_proposal_pilot.py docs/_static/figures
+```

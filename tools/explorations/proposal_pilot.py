@@ -1,5 +1,6 @@
 """Compare three proposals at 1,024 distinct M2 evaluations on two fixed fluxes."""
 
+from dataclasses import dataclass
 from time import perf_counter
 
 import numpy as np
@@ -23,6 +24,17 @@ BUDGET = 1024
 REPEATS = 32
 
 
+@dataclass
+class CaseResults:
+    """Oracle scores, per-method errors and misses, and adaptive pilot hits by seed."""
+
+    log_pair_likelihoods: np.ndarray
+    exact_log_odds: float
+    errors: np.ndarray
+    misses: np.ndarray
+    adaptive_pilot_hits: np.ndarray
+
+
 def dominant_pairs(log_scores):
     """Mark the smallest set contributing at least 90% of the uniform pair sum."""
     order = np.argsort(-log_scores, kind="stable")
@@ -44,12 +56,15 @@ def run_case(case_id, case, log_null, singles, z, left, right, oracle, live_scor
         f"  M2-M1 log joint={gap:+.6f}  D90 size={dominant.sum()}  top share={peak:.6f}"
     )
     design = PairDesign(singles, z, left, right)
+    all_errors = np.empty((len(METHODS), REPEATS))
+    misses = np.empty((len(METHODS), REPEATS), dtype=bool)
+    adaptive_pilot_hits = np.zeros(REPEATS, dtype=bool)
     print(
         "method       mean-err  median-|err|  p90-|err|  flips  D90-misses  "
         "median-max-weighted-share  estimated-gap-range"
     )
     for method_id, method in enumerate(METHODS):
-        estimates, misses, peaks = [], 0, []
+        estimates, peaks = [], []
         for rep in range(REPEATS):
             seed = [6061, case_id, method_id, rep]
             paid = []
@@ -79,21 +94,27 @@ def run_case(case_id, case, log_null, singles, z, left, right, oracle, live_scor
                     [live, live_peak], [estimate, peak_fraction], rtol=0, atol=1e-9
                 )
             estimates.append(estimate)
-            misses += int(not np.any(dominant[ids]))
+            misses[method_id, rep] = not np.any(dominant[ids])
+            if method == "adaptive":
+                adaptive_pilot_hits[rep] = np.any(dominant[paid[0]])
             peaks.append(peak_fraction)
         errors = np.array(estimates) - log_z2
+        all_errors[method_id] = errors
         gaps = np.array(estimates) + shift
         median, p90 = np.percentile(abs(errors), [50, 90])
         flips = np.count_nonzero((gaps > 0) != (gap > 0))
         print(
             f"{method:10s} {errors.mean():+8.3f} {median:13.3f} {p90:10.3f}"
-            f" {flips:3}/{REPEATS} {misses:5}/{REPEATS} {np.median(peaks):22.5f}"
+            f" {flips:3}/{REPEATS} {misses[method_id].sum():5}/{REPEATS}"
+            f" {np.median(peaks):22.5f}"
             f"  [{gaps.min():+.3f}, {gaps.max():+.3f}]"
         )
         print(f"  first seed, on demand: {elapsed:.4f} s")
+    return CaseResults(oracle, gap, all_errors, misses, adaptive_pilot_hits)
 
 
 def main():
+    """Run the fixed pilot and return the same diagnostics used by the figures."""
     fluxes, mean, factor, z, raw, kernel = make_problem(
         GRID_Z, absorber_sets=SPECTRA.values()
     )
@@ -116,14 +137,16 @@ def main():
         ids = np.arange(start, min(left.size, start + 256))
         oracle[:, ids] = pair_scores(ids, fluxes)
     print(f"{left.size} admissible pairs per spectrum; {REPEATS} seeds per method")
+    results = {}
     for k, name in enumerate(SPECTRA):
 
         def live_scores(ids, k=k):
             return pair_scores(ids, fluxes[k : k + 1])[0]
 
-        run_case(
+        results[name] = run_case(
             k, name, log_null[k], log_one[k], z, left, right, oracle[k], live_scores
         )
+    return results
 
 
 if __name__ == "__main__":
