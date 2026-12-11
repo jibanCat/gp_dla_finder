@@ -117,8 +117,9 @@ spectrum = Spectrum(
 result = finder.run(spectrum, targetid=1)
 print(result.status, result.p_absorber)
 
-# The run records the prior it actually used, and the digest covers it.
+# The run records both the settings and the numerical inputs used for this fit.
 print(result.provenance["preset"])  # custom-extended-nhi
 print(result.provenance["sample_grid"])  # extended_nhi_2000
 print(result.provenance["config_digest"])  # distinct from any packaged run
+print(result.provenance["asset_digest"])  # numerical model, custom grid and prior
 # --8<-- [end:run]

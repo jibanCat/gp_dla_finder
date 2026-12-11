@@ -23,6 +23,11 @@ from gp_dla_finder.finder import (
     screening_score,
 )
 from gp_dla_finder.gp.spectrum import Spectrum
+from gp_dla_finder.io.structured import (
+    read_structured_results,
+    write_structured_results,
+)
+from gp_dla_finder.prior import load_prior
 from synthetic import CORPUS, build, make_spectrum
 
 fits = pytest.importorskip("astropy.io.fits", reason="catalogue I/O needs astropy")
@@ -476,6 +481,7 @@ def _completed(targetid, **provenance):
     base = {
         "gpdlf_version": "0.1.0",
         "config_digest": "abcdef0123456789",
+        "asset_digest": "a" * 64,
         "preset": "desi_y3",
         "base_preset": "desi_y3",
         "evidence_mode": "exact",
@@ -506,6 +512,7 @@ def _completed(targetid, **provenance):
     [
         ("gpdlf_version", "0.2.0"),
         ("config_digest", "0000000000000000"),
+        ("asset_digest", "b" * 64),
         ("preset", "desi_y3_refined"),
         ("base_preset", "eboss_dr16q"),
         ("num_samples", 100_000),
@@ -551,6 +558,159 @@ def test_agreeing_provenance_is_accepted():
     )
     assert catalogue.run["GPDLF_PRESET"] == "desi_y3"
     assert catalogue.run["GPDLF_MODEL"] == "m"
+
+
+def test_external_prior_arrays_define_catalogue_identity(tmp_path):
+    config = Config.desi_y3_fast(
+        max_absorbers=1, enable_tau_eb=False, filter_low_likelihood=True
+    )
+    spectrum = make_spectrum()
+
+    def external_finder(name, stride):
+        path = tmp_path / name
+        np.savez(
+            path,
+            z_qsos=np.linspace(1, 5, 80),
+            cumulative_absorbers=np.arange(1, 81) // stride,
+        )
+        return Finder(config, prior=load_prior(path=path), warn_about_threads=False)
+
+    first = external_finder("first.npz", 3).run(spectrum, targetid=1)
+    copied = external_finder("copied.npz", 3).run(spectrum, targetid=2)
+    other_finder = external_finder("different.npz", 5)
+    different = other_finder.run(spectrum, targetid=3)
+    masked = dataclasses.replace(spectrum, mask=np.ones(spectrum.flux.size, dtype=bool))
+    rejected = other_finder.run(masked, targetid=4)
+
+    assert first.completed and copied.completed and different.completed
+    assert rejected.status == "quality_rejected"
+    for result in (copied, different, rejected):
+        assert result.provenance["prior"] == first.provenance["prior"] == "<external>"
+        assert result.provenance["config_digest"] == first.provenance["config_digest"]
+    digest = first.provenance["asset_digest"]
+    assert len(digest) == 64 and digest == copied.provenance["asset_digest"]
+    assert different.provenance["asset_digest"] == rejected.provenance["asset_digest"]
+    assert digest != different.provenance["asset_digest"]
+
+    for incompatible in (different, rejected):
+        for results in ([first, incompatible], [incompatible, first]):
+            for threshold in (0.0, 1.0):
+                with pytest.raises(ValueError, match="asset_digest"):
+                    results_to_catalogue(results, detection_threshold=threshold)
+
+    cat = results_to_catalogue([first, copied], detection_threshold=0.98)
+    assert len(cat.spectra) == 2
+    path = write_catalogue(tmp_path / "same.fits", cat)
+    assert read_catalogue_metadata(path)["GPDLF_ASSET_DIGEST"] == digest
+    path = write_structured_results(tmp_path / "same.json", cat)
+    assert read_structured_results(path)["run"]["GPDLF_ASSET_DIGEST"] == digest
+
+    # Screen with the first prior, but import final scalar values from the other.
+    exact = Finder(
+        config.replace(filter_low_likelihood=False), prior=other_finder.prior
+    ).run(spectrum, targetid=1)
+    assert exact.completed and exact.evidence_mode == "exact" and exact.p_absorber < 1
+    fields = (
+        "log_evidence_null",
+        "log_evidence_absorber",
+        "p_absorber",
+        "p_null",
+        "logp_absorber",
+        "logp_null",
+        "n_evaluated",
+    )
+    scalars = {key: getattr(exact, key) for key in fields}
+    imported = first.refined(**scalars)
+    older = dataclasses.replace(
+        imported, provenance={**imported.provenance, "asset_digest": digest}
+    )
+    assert "screening_config_digest" in older.provenance
+    # The old explicit-provenance API overwrote FILTER's mode and count with
+    # those of the exact scalars; it did not leave the screening-only marker.
+    old_explicit = dataclasses.replace(
+        imported,
+        provenance={
+            **first.provenance,
+            "evidence_mode": "exact",
+            "n_evaluated": exact.n_evaluated,
+        },
+    )
+    assert "screening_config_digest" not in old_explicit.provenance
+    replayed = first.refined(**scalars, provenance=old_explicit.provenance)
+    mismatched_count = {**exact.provenance, "n_evaluated": exact.n_evaluated + 1}
+    for unverified in (
+        imported,
+        older,
+        old_explicit,
+        replayed,
+        first.refined(**scalars, provenance=replayed.provenance),
+        first.refined(**scalars, provenance=older.provenance),
+        first.refined(**scalars, provenance=first.provenance),
+        first.refined(**scalars, provenance=mismatched_count),
+    ):
+        single = results_to_catalogue([unverified], detection_threshold=1.0)
+        assert "GPDLF_ASSET_DIGEST" not in single.run
+        for companion in (copied.refined(**scalars), copied):
+            with pytest.raises(ValueError, match="asset_digest"):
+                results_to_catalogue([companion, unverified], detection_threshold=1.0)
+    assert "asset_digest" not in imported.provenance
+
+    assert "exact_assets_from_finder" not in first.provenance
+    assert "exact_assets_from_finder" not in rejected.provenance
+    assert exact.provenance["exact_assets_from_finder"] is True
+    supplied = first.refined(**scalars, provenance=exact.provenance)
+    valid_replay = copied.refined(**scalars, provenance=supplied.provenance)
+    cat = results_to_catalogue([supplied, valid_replay], detection_threshold=1.0)
+    assert cat.run["GPDLF_ASSET_DIGEST"] == exact.provenance["asset_digest"] != digest
+
+    old_provenance = dict(exact.provenance)
+    del old_provenance["exact_assets_from_finder"]
+    old_exact = dataclasses.replace(exact, provenance=old_provenance)
+    old_import = copied.refined(**scalars, provenance=old_provenance)
+    assert (
+        "GPDLF_ASSET_DIGEST"
+        not in results_to_catalogue([old_import], detection_threshold=1.0).run
+    )
+    full = dataclasses.replace(different, targetid=1).refined(full_result=old_exact)
+    cat = results_to_catalogue(
+        [full, dataclasses.replace(old_exact, targetid=2)], detection_threshold=1.0
+    )
+    assert cat.run["GPDLF_ASSET_DIGEST"] == exact.provenance["asset_digest"]
+
+
+@pytest.mark.parametrize(
+    "provenance",
+    [{}, {"preset": "legacy"}, {"asset_digest": ""}, {"asset_digest": None}],
+)
+def test_unverified_asset_identity_is_only_exportable_alone(provenance, tmp_path):
+    old = dataclasses.replace(_completed(1), provenance=provenance)
+    complete = _completed(2)
+    for results in (
+        [old, complete],
+        [complete, old],
+        [old, dataclasses.replace(old, targetid=2)],
+    ):
+        with pytest.raises(ValueError, match="asset_digest"):
+            results_to_catalogue(results, detection_threshold=0.98)
+
+    for results in ([old], []):
+        cat = results_to_catalogue(results, detection_threshold=0.98)
+        assert "GPDLF_ASSET_DIGEST" not in cat.run
+        path = write_catalogue(tmp_path / "unverified.fits", cat)
+        assert "GPDLF_ASSET_DIGEST" not in read_catalogue_metadata(path)
+        path = write_structured_results(tmp_path / "unverified.json", cat)
+        assert "GPDLF_ASSET_DIGEST" not in read_structured_results(path)["run"]
+
+
+@pytest.mark.parametrize("digest", ["a" * 63, "A" * 64, "z" * 64])
+def test_supplied_asset_digest_must_be_a_canonical_sha256(digest):
+    malformed = _completed(1, asset_digest=digest)
+    for results in (
+        [malformed],
+        [malformed, dataclasses.replace(malformed, targetid=2)],
+    ):
+        with pytest.raises(ValueError, match="invalid SHA-256 asset_digest"):
+            results_to_catalogue(results, detection_threshold=0.98)
 
 
 def test_evidence_mode_is_the_one_permitted_mixture():

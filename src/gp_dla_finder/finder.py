@@ -32,6 +32,7 @@ They are not replaced with values that could be read as measurements.
 from __future__ import annotations
 
 import hashlib
+import re
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -293,6 +294,13 @@ class Result:
         alongside the spectrum and asset digests and continuum calibration.
         If older provenance lacks ``z_qso``, pass the complete exact result
         or rerun the exact fit.
+
+        For lines-only scalars, pass the exact Finder run's provenance with
+        its matching evaluation count to retain the final asset digest.
+        The caller must pair the scalars with the correct sightline and run.
+        Without the exact Finder marker, including on older lines-only scalar
+        records, the final asset identity is unknown. To combine such results
+        in a catalogue, use the original complete result or rerun the exact fit.
         """
         scalars = (
             log_evidence_null,
@@ -370,6 +378,17 @@ class Result:
         final_provenance = dict(
             provenance if provenance is not None else self.provenance
         )
+        if (
+            provenance is None
+            or provenance.get("evidence_mode") != "exact"
+            or provenance.get("n_evaluated") != n_evaluated
+            or (
+                "lyman_continuum" not in final_provenance
+                and provenance.get("exact_assets_from_finder") is not True
+            )
+        ):
+            final_provenance.pop("asset_digest", None)
+            final_provenance.pop("exact_assets_from_finder", None)
         if provenance is None:
             # A list of final scalar values cannot identify the final run.
             # Keep the screening identity separately for evidence-only records.
@@ -651,15 +670,13 @@ class Finder:
                     "max_lambda": self.config.max_lambda,
                 }
             )
-        return {
+        record = {
             **continuum,
             "gpdlf_version": __version__,
             "preset": self.config.preset,
             "base_preset": self.config.base_preset,
-            # The COMPLETE configuration identity. The twelve named fields below
-            # are a readable summary; this is what actually decides whether two
-            # results were computed the same way. A field added to Config
-            # joins it automatically.
+            # Hash the settings and the numerical inputs separately. External
+            # inputs with different contents can have the same configuration.
             "config_digest": self.config.digest,
             "refinement_config_digest": comparison_config.digest,
             "asset_digest": self._asset_digest(),
@@ -688,6 +705,9 @@ class Finder:
             # result rather than in the run-level configuration.
             **(mean_flux.provenance() if mean_flux is not None else {}),
         }
+        if evidence_mode == "exact":
+            record["exact_assets_from_finder"] = True
+        return record
 
     def _failed(self, targetid, z_qso, status, reason, **extra) -> Result:
         return Result(
@@ -926,6 +946,7 @@ def screening_score(result: Result) -> float:
 RUN_DEFINING_PROVENANCE: tuple[str, ...] = (
     "gpdlf_version",
     "config_digest",
+    "asset_digest",
     "preset",
     "base_preset",
     "num_samples",
@@ -957,23 +978,44 @@ def _check_run_provenance(results: Sequence[Result]) -> Mapping[str, object]:
     #: produced by an older or different code path that never recorded it.
     _ABSENT = "<absent>"
 
+    run_record: Mapping[str, object] = {}
     seen: dict[str, set] = {}
     for result in results:
-        method = result.provenance.get("parameter_error_method", _ABSENT)
-        flags = str(result.provenance.get("experimental", "")).split(",")
+        source = result.provenance
+        if (
+            not result.candidate_diagnostics_available
+            and "lyman_continuum" not in source
+            and source.get("exact_assets_from_finder") is not True
+        ):
+            # Historical lines-only scalar imports could relabel FILTER assets
+            # as exact. Continuum scalar imports already required exact provenance.
+            source = {
+                key: value for key, value in source.items() if key != "asset_digest"
+            }
+        digest = source.get("asset_digest")
+        if digest is None or (isinstance(digest, str) and not digest):
+            if len(results) > 1:
+                raise ValueError(
+                    f"TARGETID {result.targetid} has no asset_digest. Combining "
+                    "results requires verified model, grid and prior inputs. "
+                    "Export it separately or re-run with the intended assets."
+                )
+        elif not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(
+                f"TARGETID {result.targetid} has an invalid SHA-256 asset_digest"
+            )
+        method = source.get("parameter_error_method", _ABSENT)
+        flags = str(source.get("experimental", "")).split(",")
         if (DESI_FILTER_RMS in flags) != (method == DESI_FILTER_RMS):
             raise ValueError(
                 "parameter_error_method and the DESI RMS provenance flag disagree"
             )
-        # A legacy Result may carry no provenance at all. It still cannot share
-        # one file-wide error convention with a row carrying the new method.
+        # The file has a single parameter-error convention for all its rows.
         seen.setdefault("parameter_error_method", set()).add(method)
-        if not result.provenance:
-            continue
+        if not run_record:
+            run_record = source
         for field_name in RUN_DEFINING_PROVENANCE:
-            seen.setdefault(field_name, set()).add(
-                result.provenance.get(field_name, _ABSENT)
-            )
+            seen.setdefault(field_name, set()).add(source.get(field_name, _ABSENT))
 
     disagreements = {k: sorted(map(repr, v)) for k, v in seen.items() if len(v) > 1}
     if disagreements:
@@ -985,10 +1027,7 @@ def _check_run_provenance(results: Sequence[Result]) -> Mapping[str, object]:
             "one configuration. (Only evidence_mode has a mixed representation.)"
         )
 
-    for result in results:
-        if result.provenance:
-            return result.provenance
-    return {}
+    return run_record
 
 
 def results_to_catalogue(
@@ -1004,12 +1043,19 @@ def results_to_catalogue(
     ``GPDLF_DETECTION_THRESHOLD`` when run provenance is available. Neither
     FITS product stores the threshold.
 
-    Results with provenance must agree on the run-defining fields, including
-    the configuration digest. All inputs must share the same parameter-error
-    method. The ``mixed`` evidence-mode label applies only after those checks
-    pass. Ordinary FILTER and full-grid configurations have different digests.
-    Keep distinct custom numerical assets in separate catalogues even when
-    their names match.
+    Combining two or more results requires the same asset digest on every
+    input, including rejected spectra and non-detections. It covers the GP
+    model, sample grid and absorber prior. A supplied digest must contain
+    64 lowercase hexadecimal digits (SHA-256). A single historical result
+    without a verified digest can be exported on its own.
+
+    The other :data:`RUN_DEFINING_PROVENANCE` fields and parameter-error
+    method are compared for agreement. If all imported records omit
+    ``config_digest`` or all leave it blank, this check can pass without
+    verifying the settings. Preserve the complete Finder provenance.
+
+    The ``mixed`` evidence-mode label applies only after those checks pass.
+    Ordinary FILTER and full-grid configurations have different digests.
 
     Supply survey RA and DEC in degrees by TARGETID through ``sky_coordinates``.
     Unspecified coordinates are written as NaN.
@@ -1199,6 +1245,8 @@ def results_to_catalogue(
             # The selection that produced this file, so it can be recovered.
             "GPDLF_DETECTION_THRESHOLD": float(detection_threshold),
         }
+        if provenance.get("asset_digest"):
+            run["GPDLF_ASSET_DIGEST"] = provenance["asset_digest"]
 
     # A run whose spectra were inferred in different modes cannot carry one
     # run-level mode; the per-row labels remain authoritative either way. This is

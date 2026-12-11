@@ -69,6 +69,12 @@ namespaced fields such as `GPDLF_LOG_EVIDENCE_ABSORBER`,
 ### Combining results
 
 Use {func}`~gp_dla_finder.finder.results_to_catalogue` to select detections.
+When combining results, use the same numerical GP model, sample grid and
+absorber prior for every spectrum. External inputs can share a name and
+still differ in content. Extended FITS `RUNINFO` and JSON record the final
+inputs as `GPDLF_ASSET_DIGEST` when known. For older scalar imports, see
+{meth}`~gp_dla_finder.finder.Result.refined`.
+
 Keep the JSON run record or save the threshold separately for FITS analyses.
 Use separate files for different configurations and check the evidence mode
 on each completed spectrum, especially if the first spectrum was rejected.

@@ -421,10 +421,9 @@ class Config:
         return self.preset != self.base_preset
 
     def normalized(self) -> dict[str, object]:
-        """Every scientifically consequential field, in a stable order.
+        """Return the scientifically consequential settings in a stable order.
 
-        The complete answer to "what exactly produced this result", as opposed
-        to the preset name, which is only a label.
+        Finder records the numerical inputs separately in ``asset_digest``.
         """
         values = {
             field.name: _normalize(getattr(self, field.name))
@@ -454,9 +453,8 @@ class Config:
     def digest(self) -> str:
         """Stable short hash of :meth:`normalized`.
 
-        Two configurations with the same digest compute the same thing, whatever
-        they are called. Comparing digests is how results are checked for
-        compatibility before being combined into one catalogue.
+        This digest identifies the configuration settings. Catalogue assembly
+        also compares the numerical model, grid and prior via ``asset_digest``.
         """
         payload = json.dumps(self.normalized(), sort_keys=True, default=str)
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
