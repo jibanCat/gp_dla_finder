@@ -254,8 +254,8 @@ def test_adaptive_continuum_refinement_keeps_screening_and_exact_fit(custom_grid
         screened.refined(full_result=replace(exact, provenance=changed))
 
 
-def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
-    """A FITS run must identify the calibration that supplied the final evidence."""
+@pytest.fixture(scope="module")
+def continuum_refinement_runs(custom_grid):
     grid = load_sample_grid(path=custom_grid)
     config = Config.desi_y3(
         max_absorbers=1,
@@ -272,6 +272,10 @@ def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
     screened = _finder(
         config.replace(filter_low_likelihood=True), grid=grid, model=finder.model
     ).run(spectrum)
+    return finder, spectrum, screened, exact
+
+
+def _refinement_scalars(result):
     fields = (
         "log_evidence_null",
         "log_evidence_absorber",
@@ -281,7 +285,15 @@ def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
         "logp_null",
         "n_evaluated",
     )
-    scalars = {key: getattr(exact, key) for key in fields}
+    return {key: getattr(result, key) for key in fields}
+
+
+def test_scalar_continuum_refinement_requires_matching_provenance(
+    continuum_refinement_runs,
+):
+    """A FITS run must identify the calibration that supplied the final evidence."""
+    _, _, screened, exact = continuum_refinement_runs
+    scalars = _refinement_scalars(exact)
     refined = screened.refined(provenance=exact.provenance, **scalars)
     assert refined.provenance == exact.provenance
     assert all(getattr(refined, key) == value for key, value in scalars.items())
@@ -306,6 +318,62 @@ def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
     del incomplete["spectrum_digest"]
     with pytest.raises(ValueError, match="spectrum_digest"):
         screened.refined(provenance=incomplete, **scalars)
+
+
+def test_scalar_continuum_refinement_checks_the_exact_fit_redshift(
+    continuum_refinement_runs,
+):
+    finder, spectrum, screened, exact = continuum_refinement_runs
+    shifted = finder.run(replace(spectrum, z_qso=2.63))
+    assert screened.completed and exact.completed and shifted.completed
+    assert screened.z_qso == exact.z_qso == 2.60
+    assert screened.targetid == shifted.targetid
+    assert exact.provenance["spectrum_digest"] == shifted.provenance["spectrum_digest"]
+    assert exact.log_evidence_null != shifted.log_evidence_null
+    with pytest.raises(ValueError, match="z_qso"):
+        screened.refined(provenance=shifted.provenance, **_refinement_scalars(shifted))
+
+    assert exact.provenance["z_qso"] == exact.z_qso
+    assert shifted.provenance["z_qso"] == shifted.z_qso
+
+    def legacy_result(run):
+        metadata = dict(run.provenance)
+        del metadata["z_qso"]
+        return replace(run, provenance=metadata)
+
+    old_screen = legacy_result(screened)
+    old_exact = legacy_result(exact)
+    assert old_screen.refined(full_result=old_exact).provenance == old_exact.provenance
+    with pytest.raises(ValueError, match="different sightlines"):
+        old_screen.refined(full_result=legacy_result(shifted))
+    refined = old_screen.refined(
+        provenance=exact.provenance, **_refinement_scalars(exact)
+    )
+    assert refined.screening_score == old_screen.screening_score
+    assert refined.log_evidence_absorber == exact.log_evidence_absorber
+
+
+def test_scalar_continuum_refinement_requires_a_finite_numeric_redshift(
+    continuum_refinement_runs,
+):
+    _, _, screened, exact = continuum_refinement_runs
+    old = {k: v for k, v in exact.provenance.items() if k != "z_qso"}
+    for fields in (
+        {},
+        {"z_qso": None},
+        {"z_qso": "2.6"},
+        {"z_qso": np.float32(exact.z_qso)},
+        {"z_qso": np.nan},
+        {"z_qso": np.inf},
+        {"z_qso": np.nextafter(exact.z_qso, np.inf)},
+    ):
+        with pytest.raises(ValueError, match="z_qso"):
+            screened.refined(provenance={**old, **fields}, **_refinement_scalars(exact))
+    rounded_screen = replace(screened, z_qso=np.float32(screened.z_qso))
+    with pytest.raises(ValueError, match="z_qso"):
+        rounded_screen.refined(
+            provenance=exact.provenance, **_refinement_scalars(exact)
+        )
 
 
 def test_a_grid_the_configuration_does_not_name_is_refused(custom_grid):

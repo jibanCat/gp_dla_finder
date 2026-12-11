@@ -240,7 +240,10 @@ results used the 911.7641 Å edge.
 For a single absorber, attach a full-grid fit to a FILTER result with
 `screened.refined(full_result=exact)`. A scalar-only continuum refinement
 also accepts the exact run's evidence fields with `provenance=exact.provenance`.
-The two stages must identify the same spectrum, assets and continuum calibration.
+The recorded `z_qso` must exactly match the screened quasar redshift. The pixel
+data, model assets and continuum calibration must also match. If older exact-run
+provenance lacks `z_qso`, pass the full exact `Result` or rerun the exact fit to
+regenerate its provenance.
 
 ## Two SDSS DR16 sightlines
 
