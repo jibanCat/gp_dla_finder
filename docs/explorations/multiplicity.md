@@ -58,3 +58,36 @@ On the close pair, the leading partner carries 98.0% of M1 weight and contribute
 ## Decision for the next experiment
 
 Choose a numerical tolerance for model **scores** separately from a tolerance for changes in the **winning count**. For count selection, retain multiple plausible counts for parameter refinement whenever independent integrations or prior/grid sensitivity checks reverse the winner. For a score tolerance, the separated-pair example motivates better partner proposals and explicit diagnostics for rare but influential pairs. The cost comparison to run next is equal distinct likelihood evaluations across independent spectra, varying S/N and separation, followed by M3/M4 and FILTER stops. These experiments live outside the Finder API and catalogue path.
+
+## Can M1 guide a search under a fixed M2 prior?
+
+The proposal pilot estimates the mean likelihood of the 27,840 admissible unordered pairs, each with equal prior mass before observing the flux. The M1 posterior guides the choice of pairs to evaluate. The historical score above and this Bayesian evidence use different pair weights. Their numerical values answer different questions.
+
+![Two fixed spectra are sampled at equal cost by three proposals. A separate exact sum scores their errors and coverage of dominant pairs.](../_static/figures/proposal-pilot-workflow.png)
+
+Both spectra use the same continuum and noise draw as the earlier experiment. The first absorber is at (3.035, 20.65). The near-tie injection places the second at **(3.0500, 20.30)**, which gives an exact M2-over-M1 log posterior odds of +0.0913 nat under the fixed pair prior. The separated injection uses (3.094, 20.50) and gives +279.2011 nats. The exact log M2 evidences are 53.461663 and 50.419703, respectively.
+
+We compare uniform sampling without replacement with two hypotheses. First, choosing an anchor using M1 and sampling a valid partner might reduce error at fixed cost. This proposal reserves 20% uniform mass. Second, a broad pilot might find important regions that fixed M1 guidance misses. The adaptive arm spends 256 evaluations across ten redshift-band pairs and freezes its revised weights for 768 further evaluations. It reserves 20% uniform mass, assigns 40% to M1 guidance and 40% to the pilot estimate. Each paid pilot pair contributes its known likelihood once. Sampled pairs from the remainder are weighted by the inverse of their conditional inclusion probability. These weights target evidence on the linear scale.
+
+| Spectrum | Proposal | Median absolute log error (nats) | 90th percentile (nats) | M2/M1 winner reversals / 32 | Misses of the dominant set / 32 |
+|---|---|---:|---:|---:|---:|
+| Near tie | Uniform | 2.203 | 7.344 | 20 | 20 |
+| Near tie | Fixed M1 | 3.115 | 6.092 | 27 | 27 |
+| Near tie | Adaptive | 0.471 | 1.486 | 25 | 3 |
+| Separated | Uniform | 18.727 | 32.138 | 0 | 29 |
+| Separated | Fixed M1 | 20.675 | 45.845 | 0 | 32 |
+| Separated | Adaptive | 7.625 | 31.843 | 0 | 29 |
+
+The dominant set is the smallest set of pairs carrying at least 90% of exact M2 evidence. A miss means the run sampled none of them. The scorer uses this information only after sampling. Ten pairs comprise the near-tie set. One pair carries 99.62% on the separated spectrum, although its two atoms carry just 0.643% and 0.000017% of M1 posterior mass.
+
+Across 32 seeds per method and spectrum, every run used exactly 1,024 distinct M2 evaluations. Each spectrum also required one shared M0 and 256 shared M1 evaluations. Enumeration supplied the reference and a lookup table for repeatable cost-matched scoring. One seed per method and spectrum repeated the entire design with on-demand likelihoods and reproduced the selected pairs and estimates.
+
+**Decision.** All three methods exceed the 0.25-nat target for 90th-percentile absolute log error on both spectra. Adaptation reduces this error by 76% versus fixed M1 on the near tie and misses its dominant set only 3 times in 32. The M1/M2 winner still changes across seeds, so retain both counts for refinement there. On the separated spectrum all runs select M2, even when they miss the pair carrying almost all the evidence. Adaptation improves the 90th percentile by less than 1% versus uniform there. These comparisons measure integration variability on two fixed spectra.
+
+The next proposal to derive for PI review would condition the partner on the residual absorption after fitting an anchor, with broad coverage retained. A candidate must first recover rare partners at matched cost on the toy oracle. Absolute-evidence checks and prior-predictive simulation-based calibration are separate tests. The later continuous M1/M2 comparison will reuse a successful proposal for importance sampling and RJMCMC birth/death moves, compare both with nested sampling, and inform any extension to M3/M4 and FILTER.
+
+To reproduce this pilot, run
+
+```bash
+python tools/explorations/proposal_pilot.py
+```

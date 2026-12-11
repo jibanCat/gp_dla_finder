@@ -30,7 +30,7 @@ def intrinsic(wave, z, log_nhi):
     return voigt_absorption(wave, 10**log_nhi, z, num_lines=1, broadening=False)
 
 
-def make_problem(redshift_grid):
+def make_problem(redshift_grid, *, absorber_sets=None):
     """Use a rank-one continuum GP and known Gaussian pixel noise for all mocks."""
     padded = 4950.0 * 10 ** (np.arange(-124, 125) * 1e-4)
     kernel = lsf_kernel("desi-r3000-7tap")
@@ -43,7 +43,9 @@ def make_problem(redshift_grid):
     noise = NOISE_SIGMA * rng.normal(size=n_pixel)
 
     fluxes = []
-    for absorbers in CASES.values():
+    if absorber_sets is None:
+        absorber_sets = CASES.values()
+    for absorbers in absorber_sets:
         transmission = np.ones_like(padded)
         for z, column in absorbers:
             transmission *= intrinsic(padded, z, column)

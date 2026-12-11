@@ -1,0 +1,130 @@
+"""Compare three proposals at 1,024 distinct M2 evaluations on two fixed fluxes."""
+
+from time import perf_counter
+
+import numpy as np
+from multiplicity import (
+    CASES,
+    COUNT_PRIOR,
+    GRID_Z,
+    MIN_DZ,
+    make_problem,
+    score_profiles,
+)
+from proposal_design import PairDesign
+from scipy.special import logsumexp
+
+SPECTRA = {
+    "near tie": [(3.035, 20.65), (3.0500, 20.30)],
+    "separated": CASES["two"],
+}
+METHODS = ("uniform", "m1", "adaptive")
+BUDGET = 1024
+REPEATS = 32
+
+
+def dominant_pairs(log_scores):
+    """Mark the smallest set contributing at least 90% of the uniform pair sum."""
+    order = np.argsort(-log_scores, kind="stable")
+    mass = np.exp(log_scores[order] - logsumexp(log_scores))
+    size = np.searchsorted(np.cumsum(mass), 0.9) + 1
+    dominant = np.zeros(log_scores.size, dtype=bool)
+    dominant[order[:size]] = True
+    return dominant, mass[0]
+
+
+def run_case(case_id, case, log_null, singles, z, left, right, oracle, live_scores):
+    log_z1 = logsumexp(singles) - np.log(singles.size)
+    log_z2 = logsumexp(oracle) - np.log(oracle.size)
+    shift = np.log(COUNT_PRIOR[2] / COUNT_PRIOR[1]) - log_z1
+    gap = log_z2 + shift
+    dominant, peak = dominant_pairs(oracle)
+    print(f"\n{case}: logZ0={log_null:.6f} logZ1={log_z1:.6f} logZ2={log_z2:.6f}")
+    print(
+        f"  M2-M1 log joint={gap:+.6f}  D90 size={dominant.sum()}  top share={peak:.6f}"
+    )
+    design = PairDesign(singles, z, left, right)
+    print(
+        "method       mean-err  median-|err|  p90-|err|  flips  D90-misses  "
+        "median-max-weighted-share  estimated-gap-range"
+    )
+    for method_id, method in enumerate(METHODS):
+        estimates, misses, peaks = [], 0, []
+        for rep in range(REPEATS):
+            seed = [6061, case_id, method_id, rep]
+            paid = []
+
+            def lookup(ids, paid=paid):
+                paid.append(ids.copy())
+                return oracle[ids]
+
+            estimate, ids, peak_fraction = design.run(
+                method, np.random.default_rng(seed), lookup, budget=BUDGET
+            )
+            charged = np.concatenate(paid)
+            if charged.size != BUDGET or np.unique(charged).size != BUDGET:
+                raise AssertionError("pair charge does not match the agreed budget")
+            np.testing.assert_array_equal(charged, ids)
+            if rep == 0:
+                # Time a fresh design with actual spectral evaluations, excluding
+                # common M0/M1 preparation and all oracle work.
+                start = perf_counter()
+                cold = PairDesign(singles, z, left, right)
+                live, live_ids, live_peak = cold.run(
+                    method, np.random.default_rng(seed), live_scores, budget=BUDGET
+                )
+                elapsed = perf_counter() - start
+                np.testing.assert_array_equal(live_ids, ids)
+                np.testing.assert_allclose(
+                    [live, live_peak], [estimate, peak_fraction], rtol=0, atol=1e-9
+                )
+            estimates.append(estimate)
+            misses += int(not np.any(dominant[ids]))
+            peaks.append(peak_fraction)
+        errors = np.array(estimates) - log_z2
+        gaps = np.array(estimates) + shift
+        median, p90 = np.percentile(abs(errors), [50, 90])
+        flips = np.count_nonzero((gaps > 0) != (gap > 0))
+        print(
+            f"{method:10s} {errors.mean():+8.3f} {median:13.3f} {p90:10.3f}"
+            f" {flips:3}/{REPEATS} {misses:5}/{REPEATS} {np.median(peaks):22.5f}"
+            f"  [{gaps.min():+.3f}, {gaps.max():+.3f}]"
+        )
+        print(f"  first seed, on demand: {elapsed:.4f} s")
+
+
+def main():
+    fluxes, mean, factor, z, raw, kernel = make_problem(
+        GRID_Z, absorber_sets=SPECTRA.values()
+    )
+    left, right = np.nonzero(z[None, :] - z[:, None] >= MIN_DZ)
+    log_null = score_profiles(fluxes, mean, factor, np.ones((1, mean.size)))[:, 0]
+    singles = np.array([np.convolve(t, kernel, "valid") for t in raw])
+    log_one = score_profiles(fluxes, mean, factor, singles)
+
+    def pair_scores(ids, flux):
+        profiles = np.array(
+            [
+                np.convolve(raw[i] * raw[j], kernel, "valid")
+                for i, j in zip(left[ids], right[ids], strict=True)
+            ]
+        )
+        return score_profiles(flux, mean, factor, profiles)
+
+    oracle = np.empty((len(SPECTRA), left.size))
+    for start in range(0, left.size, 256):
+        ids = np.arange(start, min(left.size, start + 256))
+        oracle[:, ids] = pair_scores(ids, fluxes)
+    print(f"{left.size} admissible pairs per spectrum; {REPEATS} seeds per method")
+    for k, name in enumerate(SPECTRA):
+
+        def live_scores(ids, k=k):
+            return pair_scores(ids, fluxes[k : k + 1])[0]
+
+        run_case(
+            k, name, log_null[k], log_one[k], z, left, right, oracle[k], live_scores
+        )
+
+
+if __name__ == "__main__":
+    main()
