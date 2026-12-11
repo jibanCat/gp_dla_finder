@@ -73,6 +73,8 @@ from .prior import AbsorberPrior, load_prior
 from .samples import AbsorberSampleGrid, canonical_array_digest, load_sample_grid
 from .voigt import backend_provenance
 
+_DESI_ADAPTIVE_FILTER = "desi_adaptive_filter"
+
 __all__ = [
     "AbsorberCandidate",
     "ExperimentalFeatureNotEnabled",
@@ -249,6 +251,16 @@ class Result:
             )
         for key in keys:
             value = self.provenance.get(key)
+            if (
+                key == "experimental"
+                and self.ladder is not None
+                and isinstance(value, str)
+            ):
+                # Only the screened side records the adaptive evaluation stage.
+                flags = value.split(",")
+                if _DESI_ADAPTIVE_FILTER in flags:
+                    flags.remove(_DESI_ADAPTIVE_FILTER)
+                    value = ",".join(flags)
             if not value or value != other.get(key):
                 raise ValueError(f"screened and full results disagree on {key}")
 
@@ -268,8 +280,10 @@ class Result:
         """Attach an exact fit to its FILTER record for the same target and model.
 
         A complete Finder result supplies full-grid candidates, edge counts,
-        posterior fields and provenance. The legacy scalar form records only
-        final evidence and probabilities; its full-grid diagnostics are unknown.
+        posterior fields and provenance. A multi-absorber continuum fit can
+        retain its adaptive screening history when the physical inputs match.
+        The legacy scalar form records final evidence and probabilities without
+        full-grid candidate diagnostics.
         For continuum fits, pass the exact run's provenance with scalar values
         so the catalogue records the calibration used by both stages.
         """
@@ -583,7 +597,7 @@ class Finder:
         features = ["multi_absorber"] if self.config.experimental_multi_absorber else []
         continuum = {}
         if self.config.max_absorbers >= 2 and self.config.filter_low_likelihood:
-            features.append("desi_adaptive_filter")
+            features.append(_DESI_ADAPTIVE_FILTER)
             continuum["early_stop_mode"] = self.config.early_stop_mode
             continuum["n_evaluated_configured"] = (
                 self.config.num_samples

@@ -210,6 +210,50 @@ def test_refinement_requires_the_same_spectrum_and_model(custom_grid):
             )
 
 
+def test_adaptive_continuum_refinement_keeps_screening_and_exact_fit(custom_grid):
+    grid = load_sample_grid(path=custom_grid)
+    config = Config.desi_y3(
+        max_absorbers=2,
+        experimental_multi_absorber=True,
+        include_lyman_limit=True,
+        sample_grid=grid.name,
+        num_samples=grid.num_samples,
+        log_nhi_range=grid.declared_support,
+        filter_n_initial_floor=16,
+    )
+    spectrum = make_spectrum()
+    finder = _finder(config, grid=grid)
+    exact = finder.run(spectrum)
+    screened = _finder(
+        config.replace(filter_low_likelihood=True), grid=grid, model=finder.model
+    ).run(spectrum)
+    assert screened.completed and exact.completed
+    assert "desi_adaptive_filter" in screened.provenance["experimental"].split(",")
+    assert "desi_adaptive_filter" not in exact.provenance["experimental"].split(",")
+
+    merged = screened.refined(full_result=exact)
+    assert merged.screening_score == screened.screening_score
+    assert 0 < screened.screening_n_evaluated < grid.num_samples
+    assert merged.screening_n_evaluated == screened.screening_n_evaluated
+    assert merged.screening_log_evidence_null == screened.screening_log_evidence_null
+    assert (
+        merged.screening_log_evidence_absorber
+        == screened.screening_log_evidence_absorber
+    )
+    assert merged.n_evaluated == grid.num_samples
+    assert len(exact.ladder.log_evidences) == 3
+    assert merged.ladder == exact.ladder
+    assert exact.absorber_candidates
+    assert merged.absorber_candidates == exact.absorber_candidates
+    assert merged.provenance == exact.provenance
+
+    # Other feature differences still invalidate the match.
+    changed = dict(exact.provenance)
+    changed["experimental"] += ",different_profile"
+    with pytest.raises(ValueError, match="experimental"):
+        screened.refined(full_result=replace(exact, provenance=changed))
+
+
 def test_scalar_continuum_refinement_requires_matching_provenance(custom_grid):
     """A FITS run must identify the calibration that supplied the final evidence."""
     grid = load_sample_grid(path=custom_grid)
