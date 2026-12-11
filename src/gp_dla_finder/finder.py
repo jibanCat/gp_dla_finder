@@ -35,6 +35,8 @@ import hashlib
 import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from math import isfinite
+from numbers import Real
 from types import MappingProxyType
 
 import numpy as np
@@ -284,8 +286,10 @@ class Result:
         retain its adaptive screening history when the physical inputs match.
         The legacy scalar form records final evidence and probabilities without
         full-grid candidate diagnostics.
-        For continuum fits, pass the exact run's provenance with scalar values
-        so the catalogue records the calibration used by both stages.
+        For continuum fits, scalar values require the exact run's provenance,
+        including its quasar redshift, spectrum and asset digests, and continuum
+        calibration. If older provenance lacks ``z_qso``, pass the full exact
+        Result or rerun the exact fit.
         """
         scalars = (
             log_evidence_null,
@@ -341,6 +345,24 @@ class Result:
                 raise ValueError(
                     "scalar continuum refinement requires the exact run's provenance"
                 )
+            # Compare at stored precision; NumPy can downcast a Python float
+            # to float32 when comparing it directly with a scalar.
+            exact_z = provenance.get("z_qso")
+            screen_z = self.z_qso
+            if isinstance(exact_z, np.generic):
+                exact_z = exact_z.item()
+            if isinstance(screen_z, np.generic):
+                screen_z = screen_z.item()
+            if not isinstance(exact_z, Real) or isinstance(exact_z, bool):
+                raise ValueError(
+                    "scalar continuum refinement needs the exact run's numeric z_qso; "
+                    "pass full_result or rerun the exact fit"
+                )
+            if exact_z != screen_z or not isfinite(exact_z):
+                raise ValueError(
+                    "scalar continuum refinement requires the same finite z_qso "
+                    "for the screened and exact fits"
+                )
             self._check_refinement_identity(provenance)
         final_provenance = dict(
             provenance if provenance is not None else self.provenance
@@ -352,6 +374,7 @@ class Result:
                 "config_digest", ""
             )
             final_provenance.pop("preset", None)
+            final_provenance.pop("z_qso", None)
         final_provenance.update(evidence_mode="exact", n_evaluated=n_evaluated)
         return replace(
             self,
@@ -584,6 +607,7 @@ class Finder:
         evidence_mode: str,
         n_evaluated: int,
         *,
+        z_qso: float,
         mean_flux: MeanFluxFit | None = None,
     ) -> dict[str, object]:
         # FILTER controls can differ between the two runs without changing
@@ -636,6 +660,7 @@ class Finder:
             "config_digest": self.config.digest,
             "refinement_config_digest": comparison_config.digest,
             "asset_digest": self._asset_digest(),
+            "z_qso": z_qso,
             "evidence_mode": evidence_mode,
             "num_samples": self.config.num_samples,
             "n_evaluated": n_evaluated,
@@ -667,7 +692,7 @@ class Finder:
             z_qso=z_qso,
             status=status,
             reason=reason,
-            provenance=self._provenance("", 0),
+            provenance=self._provenance("", 0, z_qso=z_qso),
             **extra,
         )
 
@@ -868,7 +893,9 @@ class Finder:
             n_usable_pixels=prepared.n_pixels,
             quality_fraction=quality_fraction,
             provenance={
-                **self._provenance(mode, n_evaluated, mean_flux=mean_flux),
+                **self._provenance(
+                    mode, n_evaluated, z_qso=prepared.z_qso, mean_flux=mean_flux
+                ),
                 **input_provenance,
             },
             n_lls_edges_bracketed=n_lls_edges_bracketed,
