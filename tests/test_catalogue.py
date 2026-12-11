@@ -1112,7 +1112,7 @@ def test_schema_versions_must_agree_across_hdus(tmp_path, catalogue):
 
 
 def test_the_schema_version_is_the_one_the_columns_describe():
-    assert CATALOGUE_SCHEMA_VERSION == "1.2"
+    assert CATALOGUE_SCHEMA_VERSION == "1.3"
     # The columns 1.1 exists for.
     spectrum_columns = {c.name for c in SPECTRUM_SCHEMA}
     assert "GPDLF_SCREENING_SCORE" in spectrum_columns
@@ -1122,10 +1122,12 @@ def test_the_schema_version_is_the_one_the_columns_describe():
     assert "GPDLF_CONFIG_DIGEST" in run_columns
     # The column 1.2 exists for.
     assert "GPDLF_MAX_DLAS" in run_columns
+    # The run field added in 1.3.
+    assert "GPDLF_ASSET_DIGEST" in run_columns
 
 
 def test_the_minor_bump_added_columns_and_removed_no_meaning():
-    """1.2 must still be a minor bump: every 1.1 column still present.
+    """Keep the former columns across minor versions.
 
     The MODELS HDU left FITS in 1.2, but it was never an ABSORBER/SPECTRUM/RUN
     column, so no reader keyed on those tables loses a field. If a future edit
@@ -1145,24 +1147,34 @@ def test_the_minor_bump_added_columns_and_removed_no_meaning():
         "TARGETID",
     ):
         assert name in absorber
-    for name in ("GPDLF_BASE_PRESET", "GPDLF_CONFIG_DIGEST", "GPDLF_EXPERIMENTAL"):
+    for name in (
+        "GPDLF_BASE_PRESET",
+        "GPDLF_CONFIG_DIGEST",
+        "GPDLF_EXPERIMENTAL",
+        "GPDLF_MAX_DLAS",
+    ):
         assert name in run
     for name in ("GPDLF_SCREENING_SCORE", "GPDLF_SCREENING_N_EVALUATED"):
         assert name in spectrum
 
 
 def test_a_reader_checking_the_major_version_accepts_this_file(catalogue, tmp_path):
-    """The property the minor-bump rule is supposed to buy.
-
-    A consumer written against 1.0 checks the major part and must still read a
-    1.1 file. Asserted by actually reading one, not by reasoning about it.
-    """
-    path = tmp_path / "v11.fits"
+    """The reader accepts both a current file and a 1.2 run without asset metadata."""
+    path = tmp_path / "catalogue.fits"
     write_catalogue(path, catalogue)
 
     metadata = read_catalogue_metadata(path)
-    assert metadata["GPDLF_SCHEMA_VERSION"] == "1.2"
+    assert metadata["GPDLF_SCHEMA_VERSION"] == "1.3"
     assert metadata["GPDLF_SCHEMA_VERSION"].split(".")[0] == "1"
+
+    with fits.open(path, mode="update") as hdul:
+        for hdu in hdul:
+            if "GPDLFVER" in hdu.header:
+                hdu.header["GPDLFVER"] = "1.2"
+        hdul["RUNINFO"].header["HIERARCH GPDLF_SCHEMA_VERSION"] = "1.2"
+    previous = read_catalogue_metadata(path)
+    assert previous["GPDLF_SCHEMA_VERSION"] == "1.2"
+    assert "GPDLF_ASSET_DIGEST" not in previous
 
 
 def test_a_future_major_version_is_refused(catalogue, tmp_path):
@@ -1185,4 +1197,4 @@ def test_every_hdu_carries_the_same_bumped_version(catalogue, tmp_path):
 
     with fits.open(path) as hdul:
         versions = {hdu.header["GPDLFVER"] for hdu in hdul if "GPDLFVER" in hdu.header}
-    assert versions == {"1.2"}, f"HDUs disagree on schema version: {versions}"
+    assert versions == {"1.3"}, f"HDUs disagree on schema version: {versions}"

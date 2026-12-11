@@ -130,9 +130,23 @@ absorber rows. `results_to_catalogue()` requires this value explicitly.
 
 ### One run, one provenance
 
-One catalog has one run record, so all Results in it need to agree on the
-run-defining configuration. If they do not, the writer raises instead of guessing
-which metadata to keep.
+One catalog has one run record. To combine multiple Results, every input
+must agree on the run-defining settings and have the same `asset_digest`,
+including rejected spectra and non-detections. The digest covers the numerical
+GP model, sample grid and absorber prior for the final inference. Two external
+priors can share the name `<external>` while holding different values.
+
+Schema 1.3 records the full SHA-256 in extended FITS `RUNINFO` and structured
+JSON as `GPDLF_ASSET_DIGEST`. Finder supplies 64 lowercase hexadecimal
+characters. Catalogue assembly rejects malformed nonempty digests.
+For lines-only scalar refinement, supply provenance from a completed exact
+Finder run with a matching evaluation count. The Finder records the source of
+its asset digest at fit time. A scalar import can carry that record forward.
+Older lines-only scalar Results lack it. To combine them, use the original full
+exact Result or rerun the exact fit if only its older provenance survives.
+Single Results with unverified assets can be exported with the field omitted.
+Older 1.x files remain readable. Newly written strict DESI FITS files report
+`GPDLFVER=1.3` and retain the 17 historical columns.
 
 Evidence mode is the only current exception. A mixed file is labeled `mixed` at
 run level, while the per-row `GPDLF_EVIDENCE_MODE` value identifies the mode used

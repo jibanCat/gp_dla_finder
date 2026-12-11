@@ -105,7 +105,10 @@ __all__ = [
 #: column changed meaning, and every 1.1 column is still present, so a reader
 #: keyed on the major version is unaffected -- but a reader that looked for
 #: ``MODELS`` in FITS must now read the JSON.
-CATALOGUE_SCHEMA_VERSION = "1.2"
+#:
+#: 1.3 adds the optional ``GPDLF_ASSET_DIGEST`` run field to identify the
+#: numerical inputs shared by the results in an extended catalogue.
+CATALOGUE_SCHEMA_VERSION = "1.3"
 DESI_FILTER_RMS = "desi_m1_local_rms"
 
 #: Every state an attempted spectrum can end in. A catalogue that cannot
@@ -474,9 +477,15 @@ RUN_SCHEMA: tuple[Column, ...] = (
         "GPDLF_CONFIG_DIGEST",
         "str",
         None,
-        "Stable short hash of every scientifically consequential setting. Two "
-        "runs with the same digest computed the same thing whatever they are "
-        "called; it is what the writer compares before combining results.",
+        "Stable short hash of the scientifically consequential configuration settings.",
+    ),
+    Column(
+        "GPDLF_ASSET_DIGEST",
+        "str",
+        None,
+        "SHA-256 (64 lowercase hex digits) identifying the numerical GP model, "
+        "sample grid and prior inputs for the final inference. "
+        "An absent field means the asset identity is unknown.",
     ),
     Column(
         "GPDLF_EVIDENCE_MODE",
