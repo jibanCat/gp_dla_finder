@@ -113,38 +113,61 @@ def run_case(case_id, case, log_null, singles, z, left, right, oracle, live_scor
     return CaseResults(oracle, gap, all_errors, misses, adaptive_pilot_hits)
 
 
-def main():
-    """Run the fixed pilot and return the same diagnostics used by the figures."""
-    fluxes, mean, factor, z, raw, kernel = make_problem(
-        GRID_Z, absorber_sets=SPECTRA.values()
-    )
-    left, right = np.nonzero(z[None, :] - z[:, None] >= MIN_DZ)
-    log_null = score_profiles(fluxes, mean, factor, np.ones((1, mean.size)))[:, 0]
-    singles = np.array([np.convolve(t, kernel, "valid") for t in raw])
-    log_one = score_profiles(fluxes, mean, factor, singles)
+class PilotGrid:
+    """Shared toy fluxes, single-absorber fits and exact pair likelihood service."""
 
-    def pair_scores(ids, flux):
+    def __init__(self):
+        self.fluxes, self.mean, self.factor, self.z, self.raw, self.kernel = (
+            make_problem(GRID_Z, absorber_sets=SPECTRA.values())
+        )
+        self.left, self.right = np.nonzero(self.z[None, :] - self.z[:, None] >= MIN_DZ)
+        self.singles = np.array(
+            [np.convolve(t, self.kernel, "valid") for t in self.raw]
+        )
+        self.log_null = score_profiles(
+            self.fluxes, self.mean, self.factor, np.ones((1, self.mean.size))
+        )[:, 0]
+        self.log_one = score_profiles(self.fluxes, self.mean, self.factor, self.singles)
+
+    def pair_scores(self, ids, flux):
+        """Evaluate exactly the listed pairs on one or more spectra."""
         profiles = np.array(
             [
-                np.convolve(raw[i] * raw[j], kernel, "valid")
-                for i, j in zip(left[ids], right[ids], strict=True)
+                np.convolve(self.raw[i] * self.raw[j], self.kernel, "valid")
+                for i, j in zip(self.left[ids], self.right[ids], strict=True)
             ]
         )
-        return score_profiles(flux, mean, factor, profiles)
+        return score_profiles(flux, self.mean, self.factor, profiles)
 
-    oracle = np.empty((len(SPECTRA), left.size))
-    for start in range(0, left.size, 256):
-        ids = np.arange(start, min(left.size, start + 256))
-        oracle[:, ids] = pair_scores(ids, fluxes)
-    print(f"{left.size} admissible pairs per spectrum; {REPEATS} seeds per method")
+    def enumerate_pairs(self):
+        oracle = np.empty((len(SPECTRA), self.left.size))
+        for start in range(0, self.left.size, 256):
+            ids = np.arange(start, min(self.left.size, start + 256))
+            oracle[:, ids] = self.pair_scores(ids, self.fluxes)
+        return oracle
+
+
+def main():
+    """Run the fixed pilot and return the same diagnostics used by the figures."""
+    grid = PilotGrid()
+    oracle = grid.enumerate_pairs()
+    print(f"{grid.left.size} admissible pairs per spectrum; {REPEATS} seeds per method")
     results = {}
     for k, name in enumerate(SPECTRA):
 
         def live_scores(ids, k=k):
-            return pair_scores(ids, fluxes[k : k + 1])[0]
+            return grid.pair_scores(ids, grid.fluxes[k : k + 1])[0]
 
         results[name] = run_case(
-            k, name, log_null[k], log_one[k], z, left, right, oracle[k], live_scores
+            k,
+            name,
+            grid.log_null[k],
+            grid.log_one[k],
+            grid.z,
+            grid.left,
+            grid.right,
+            oracle[k],
+            live_scores,
         )
     return results
 

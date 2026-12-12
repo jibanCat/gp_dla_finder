@@ -109,3 +109,35 @@ To reproduce both figures with the package’s `plot` extra installed, run
 ```bash
 python tools/explorations/plot_proposal_pilot.py docs/_static/figures
 ```
+
+## Can the absorption left by one component predict its partner?
+
+For each spectrum, the residual and control proposals use the same first-absorber distribution, half M1 posterior and half uniform over atoms. The control samples a uniformly chosen admissible partner. The residual arm favors single-absorber templates that would reduce the squared residual left by the first absorber. Both proposals reserve 20% of their mass for uniform pair draws. Every selected pair is then evaluated using its exact joint transmission and the normalized GP likelihood, with the approved inverse-inclusion weights and uniform M2 pair prior. [Equations and prespecified decision criteria](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7623316632)
+
+| Spectrum | Partner proposal | Median absolute log error (nats) | 90th percentile (nats) | Dominant-set misses / 32 | M1/M2 winner reversals / 32 |
+|---|---|---:|---:|---:|---:|
+| Near tie | Matched uniform partner | 2.723 | 7.997 | 25 | 25 |
+| Near tie | Residual | 2.110 | 2.994 | 0 | 21 |
+| Separated | Matched uniform partner | 13.401 | 27.254 | 31 | 0 |
+| Separated | Residual | 5.617 | 5.617 | 30 | 0 |
+
+![Run-by-run signed log-evidence errors for both partner proposals and spectra, showing the accuracy band and hits on the dominant set.](../_static/figures/residual-partner-errors.png)
+
+The residual arm reduced the 90th-percentile error by **62.6%** on the near tie and **79.4%** on the separated spectrum. Both gains pass the 25% relative threshold. Neither spectrum meets the 0.25-nat absolute target, and 30 misses on the separated spectrum exceed the allowed three. The earlier adaptive proposal still has the lowest near-tie error (1.486 nats). The residual arm has the lowest separated error among the five proposals tested.
+
+The near-tie dominant set contains ten pairs. The residual design always includes the ninth-ranked pair, but includes the leading pair with probability only 2.42%. On the separated spectrum the dominant set is a single pair carrying 99.62% of the evidence. Its inclusion probability rises from 4.18% with the matched control to 16.77% with residual guidance. Even a hit requires at least 77.6% inclusion to have a chance of meeting the upper error tolerance on this spectrum under the fixed-size estimator.
+
+![Partner probabilities for the two orientations of the separated spectrum’s leading pair. Given either endpoint, the residual favors log column density 20.4 at the other endpoint’s redshift. The exact pair has 20.6.](../_static/figures/residual-partner-columns.png)
+
+For this diagnostic we used the exact sum to identify the strongest pair **after sampling**. Given either endpoint, 99.07% or 99.68% of the residual partner distribution falls at the other endpoint’s redshift. At that redshift, the proxy favors log column density 20.4. The exact leading pair needs 20.6, which receives only 0.11% or 0.98% of the full partner probability. These conditional probabilities apply to those two specified anchors. The near-tie leading pair also has a redshift mismatch, so broadening the column choice alone would address only part of the observed problem.
+
+**Decision.** This version fails the prespecified advancement criteria. The conditional redshift and column results motivate testing those coordinates separately before advancing to a continuous model. Population calibration, RJMCMC, nested sampling and FILTER require further experiments.
+
+The two arms ran 32 independent seeds on each of the two fixed fluxes, using 1,024 distinct live M2 evaluations each (131,072 total). The program checks every evaluated likelihood against the separate 55,680-entry two-spectrum oracle. It reports common M0/M1 setup, one-time residual template preprocessing, per-spectrum proposal setup including 55,680 directional proxy scores, and live sampling time separately. This discrete pilot pays for the full proposal table.
+
+Run the benchmark and optionally regenerate both plots with the package’s `plot` extra installed.
+
+```bash
+python tools/explorations/residual_partner_pilot.py
+python tools/explorations/plot_residual_partner_pilot.py docs/_static/figures
+```
