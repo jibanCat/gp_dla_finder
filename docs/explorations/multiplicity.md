@@ -1,0 +1,143 @@
+---
+orphan: true
+---
+
+# How stable is the selected absorber count?
+
+A stable winner can coexist with a large error in its model score. On the well-separated two-absorber mock below, every run selected M2. At 4,096 sampled pairs the median absolute error in ln Z₂ still ranged from **19 to 126 nats**. On a deliberately borderline pair, the estimated winner could change even when the error was below one nat.
+
+## Reproduce the experiment
+
+From a checkout with the package installed, run
+
+```bash
+python tools/explorations/multiplicity.py --repeats 64 --grid-sensitivity
+```
+
+The script creates four synthetic spectra, enumerates the M0, M1 and M2 scores on a small grid, then measures the error from inspecting a subset of M2 pairs. It prints median and 90th-percentile absolute errors, disagreements with the enumerated winner, accepted evaluations, and distinct pairs after caching symmetric likelihoods. It checks the batched Gaussian formula against the package likelihood for null, single and paired profiles.
+
+## Which score is being estimated?
+
+The mock has a rank-one Gaussian continuum, known independent Gaussian noise (σ = 0.19), Lyα Voigt absorption, and the DESI seven-tap kernel applied to the product of intrinsic transmissions. The instrument and mock use the same forward model. We reuse one continuum and noise draw for all four spectra. The base prior has 256 equal-mass atoms on 32 redshifts from 3.0 to 3.125 and eight log₁₀ N_HI values from 19.8 to 21.2. Injections lie within these ranges and can fall between grid points.
+
+M0 is the null likelihood. M1 is the mean of the single-absorber likelihoods over all 256 atoms. For M2, the inherited component has M1 posterior weight $w_i$, and the new component has mass $1/N$ on atom $j$. With $A_{ij}$ indicating separation $|z_i-z_j|\geq 3000/c$, our exact discrete reference is
+
+$$
+Z_2 = \frac{1}{N}
+      \frac{\sum_{ij} A_{ij} (w_i/N) L_{ij}}
+           {\sum_{ij} A_{ij} (w_i/N)}, \qquad N=256 .
+$$
+
+The denominator conditions on admitted pairs. The outer $1/N$ reproduces the historical M2 count penalty. We keep it fixed while varying the number of sampled pairs so every budget estimates the same quantity. This is a controlled conditional score on the specified grid. The full Finder additionally has its trained continuum, production sampling prior, FILTER and stopping logic, and can score M3 and M4. The synthetic numbers here establish no survey performance or catalogue uncertainty.
+
+## Convergence and selection
+
+We select the largest $\ln Z_k + \ln P(M_k)$, with count prior (0.75, 0.20, 0.05). The margin is the difference between the largest and next-largest log joint. The second grid holds the atom count and binning interval fixed and moves the redshift nodes from the endpoints to bin midpoints. It is a different discrete prior.
+
+| Injected components (z, log₁₀ N_HI) | Initial grid winner and margin (nats) | Midpoint grid winner and margin (nats) |
+|---|---:|---:|
+| Empty | M0, 130.663 | M0, 130.403 |
+| (3.035, 20.65) | M1, 23.155 | M1, 15.884 |
+| Add (3.0577, 20.30) to the single | M2, 0.431 | **M1, 1.003** |
+| Add (3.094, 20.50) to the single | M2, 273.465 | M2, 268.553 |
+
+The close pair was deliberately chosen to illustrate a small count margin. Even on the initial grid, halving the M2:M1 prior odds shifts the margin by −ln 2 and selects M1. A 64-draw disagreement count here describes integration variability on one fixed spectrum. Population error rates require an ensemble of independent sightlines.
+
+| Pair sampler | Close pair, 256 proposals: median absolute ln Z₂ error / wrong winner out of 64 | Separated pair, 4,096 proposals: median absolute ln Z₂ error / mean distinct likelihood calls |
+|---|---:|---:|
+| Independent draws of both components | 0.368 / 20 | 24.187 / 513 |
+| Full fresh grid, independent posterior partner per point | 0.099 / 1 | 21.374 / 519 |
+| Scrambled Sobol points in both sampling coordinates | 0.099 / 1 | 21.372 / 624 |
+| Sobol with a half-posterior, half-uniform partner proposal | 0.429 / 23 | 19.408 / 2,114 |
+| Stratified posterior partners, full fresh grid per partner | 0.099 / 0 | 126.116 / 634 |
+
+Every method starts with all 256 M1 likelihoods and one M0 likelihood, outside the pair budgets. A full fresh-grid pass with an independently drawn M1 partner is closest to the historical M2 sampling construction. The Sobol and independent alternatives change how the fresh grid is visited. The mixture proposal weights both numerator and denominator by the target-to-proposal ratio. The last method draws one partner per equal-probability stratum and sums over all fresh atoms for that partner. The program precomputes the pair table to score errors against an exact answer. The distinct-call counts model an ideal symmetric cache, and the proposal counts describe sampling work. Neither is a measured wall-time speedup.
+
+On the close pair, the leading partner carries 98.0% of M1 weight and contributes 88.7% of the M2 numerator. Covering the fresh grid helps even at one 256-point pass. On the separated pair, an inherited atom with just **0.643% of M1 weight contributes 99.997% of the M2 numerator**. Spending the budget enumerating fresh atoms for only 16 partners easily misses it. The mixture explores more partners and takes four times as many distinct likelihood evaluations as the full-fresh-grid baseline for a modest median-error improvement. M1 effective sample sizes are about 1.0 and 1.3 in these two cases. That diagnostic alone does not identify the difficult integral.
+
+## Decision for the next experiment
+
+Choose a numerical tolerance for model **scores** separately from a tolerance for changes in the **winning count**. For count selection, retain multiple plausible counts for parameter refinement whenever independent integrations or prior/grid sensitivity checks reverse the winner. For a score tolerance, the separated-pair example motivates better partner proposals and explicit diagnostics for rare but influential pairs. The cost comparison to run next is equal distinct likelihood evaluations across independent spectra, varying S/N and separation, followed by M3/M4 and FILTER stops. These experiments live outside the Finder API and catalogue path.
+
+## Can M1 guide a search under a fixed M2 prior?
+
+The proposal pilot estimates the mean likelihood of the 27,840 admissible unordered pairs, each with equal prior mass before observing the flux. The M1 posterior guides the choice of pairs to evaluate. The historical score above and this Bayesian evidence use different pair weights. Their numerical values answer different questions.
+
+![Two fixed spectra are sampled at equal cost by three proposals. A separate exact sum scores their errors and coverage of dominant pairs.](../_static/figures/proposal-pilot-workflow.png)
+
+Both spectra use the same continuum and noise draw as the earlier experiment. The first absorber is at (3.035, 20.65). The near-tie injection places the second at **(3.0500, 20.30)**, which gives an exact M2-over-M1 log posterior odds of +0.0913 nat under the fixed pair prior. The separated injection uses (3.094, 20.50) and gives +279.2011 nats. The exact log M2 evidences are 53.461663 and 50.419703, respectively.
+
+We compare uniform sampling without replacement with two hypotheses. First, choosing an anchor using M1 and sampling a valid partner might reduce error at fixed cost. This proposal reserves 20% uniform mass. Second, a broad pilot might find important regions that fixed M1 guidance misses. The adaptive arm spends 256 evaluations across ten redshift-band pairs and freezes its revised weights for 768 further evaluations. It reserves 20% uniform mass, assigns 40% to M1 guidance and 40% to the pilot estimate. Each paid pilot pair contributes its known likelihood once. Sampled pairs from the remainder are weighted by the inverse of their conditional inclusion probability. These weights target evidence on the linear scale.
+
+| Spectrum | Proposal | Median absolute log error (nats) | 90th percentile (nats) | M2/M1 winner reversals / 32 | Misses of the dominant set / 32 |
+|---|---|---:|---:|---:|---:|
+| Near tie | Uniform | 2.203 | 7.344 | 20 | 20 |
+| Near tie | Fixed M1 | 3.115 | 6.092 | 27 | 27 |
+| Near tie | Adaptive | 0.471 | 1.486 | 25 | 3 |
+| Separated | Uniform | 18.727 | 32.138 | 0 | 29 |
+| Separated | Fixed M1 | 20.675 | 45.845 | 0 | 32 |
+| Separated | Adaptive | 7.625 | 31.843 | 0 | 29 |
+
+The dominant set is the smallest set of pairs carrying at least 90% of exact M2 evidence. A miss means the run sampled none of them. The scorer uses this information only after sampling. Ten pairs comprise the near-tie set. One pair carries 99.62% on the separated spectrum, although its two atoms carry just 0.643% and 0.000017% of M1 posterior mass.
+
+Across 32 seeds per method and spectrum, every run used exactly 1,024 distinct M2 evaluations. Each spectrum also required one shared M0 and 256 shared M1 evaluations. Enumeration supplied the reference and a lookup table for repeatable cost-matched scoring. One seed per method and spectrum repeated the entire design with on-demand likelihoods and reproduced the selected pairs and estimates.
+
+**Decision.** All three methods exceed the 0.25-nat target for 90th-percentile absolute log error on both spectra. Adaptation reduces this error by 76% versus fixed M1 on the near tie and misses its dominant set only 3 times in 32. The M1/M2 winner still changes across seeds, so retain both counts for refinement there. On the separated spectrum all runs select M2, even when they miss the pair carrying almost all the evidence. Adaptation improves the 90th percentile by less than 1% versus uniform there. These comparisons measure integration variability on two fixed spectra.
+
+The next proposal to derive for PI review would condition the partner on the residual absorption after fitting an anchor, with broad coverage retained. A candidate must first recover rare partners at matched cost on the toy oracle. Absolute-evidence checks and prior-predictive simulation-based calibration are separate tests. The later continuous M1/M2 comparison will reuse a successful proposal for importance sampling and RJMCMC birth/death moves, compare both with nested sampling, and inform any extension to M3/M4 and FILTER.
+
+To reproduce this pilot, run
+
+```bash
+python tools/explorations/proposal_pilot.py
+```
+
+## Does a dominant-set hit explain the error?
+
+The following figures replay the 192 runs above. Each point in the first figure is a complete estimate at the 1,024-pair budget. The dashed line marks where the preferred count changes on the near tie. The second figure shows how quickly the exact evidence accumulates when pairs are ranked by contribution.
+
+![Signed log-evidence errors by spectrum and proposal. Circles mark runs that sampled at least one pair in the dominant set. Crosses mark runs that missed them all.](../_static/figures/proposal-pilot-errors.png)
+
+In the near-tie adaptive arm, 29 of 32 runs sampled at least one dominant pair. Among those 29, 17 exceeded the 0.25-nat tolerance and 22 reversed the M1/M2 ordering. Seven of the 12 runs inside the accuracy band reversed the ordering too. The exact M2 lead of 0.0913 nat is smaller than the evidence tolerance.
+
+![Cumulative shares of exact M2 evidence. Ten pairs reach 90.63% on the near tie. One pair supplies 99.62% on the separated spectrum.](../_static/figures/proposal-pilot-concentration.png)
+
+On the separated spectrum the adaptive proposal hit the dominant pair three times. The run that found it during the paid pilot had a signed log error of −0.00275 nat. The other two first found it in the second stage and had errors of +2.25 and +2.30 nats. A pair found in the pilot contributes its known value once. A pair sampled from the complement receives its inverse inclusion-probability weight.
+
+To reproduce both figures with the package’s `plot` extra installed, run
+
+```bash
+python tools/explorations/plot_proposal_pilot.py docs/_static/figures
+```
+
+## Can the absorption left by one component predict its partner?
+
+For each spectrum, the residual and control proposals use the same first-absorber distribution, half M1 posterior and half uniform over atoms. The control samples a uniformly chosen admissible partner. The residual arm favors single-absorber templates that would reduce the squared residual left by the first absorber. Both proposals reserve 20% of their mass for uniform pair draws. Every selected pair is then evaluated using its exact joint transmission and the normalized GP likelihood, with the approved inverse-inclusion weights and uniform M2 pair prior. [Equations and prespecified decision criteria](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7623316632)
+
+| Spectrum | Partner proposal | Median absolute log error (nats) | 90th percentile (nats) | Dominant-set misses / 32 | M1/M2 winner reversals / 32 |
+|---|---|---:|---:|---:|---:|
+| Near tie | Matched uniform partner | 2.723 | 7.997 | 25 | 25 |
+| Near tie | Residual | 2.110 | 2.994 | 0 | 21 |
+| Separated | Matched uniform partner | 13.401 | 27.254 | 31 | 0 |
+| Separated | Residual | 5.617 | 5.617 | 30 | 0 |
+
+![Run-by-run signed log-evidence errors for both partner proposals and spectra, showing the accuracy band and hits on the dominant set.](../_static/figures/residual-partner-errors.png)
+
+The residual arm reduced the 90th-percentile error by **62.6%** on the near tie and **79.4%** on the separated spectrum. Both gains pass the 25% relative threshold. Neither spectrum meets the 0.25-nat absolute target, and 30 misses on the separated spectrum exceed the allowed three. The earlier adaptive proposal still has the lowest near-tie error (1.486 nats). The residual arm has the lowest separated error among the five proposals tested.
+
+The near-tie dominant set contains ten pairs. The residual design always includes the ninth-ranked pair, but includes the leading pair with probability only 2.42%. On the separated spectrum the dominant set is a single pair carrying 99.62% of the evidence. Its inclusion probability rises from 4.18% with the matched control to 16.77% with residual guidance. Even a hit requires at least 77.6% inclusion to have a chance of meeting the upper error tolerance on this spectrum under the fixed-size estimator.
+
+![Partner probabilities for the two orientations of the separated spectrum’s leading pair. Given either endpoint, the residual favors log column density 20.4 at the other endpoint’s redshift. The exact pair has 20.6.](../_static/figures/residual-partner-columns.png)
+
+For this diagnostic we used the exact sum to identify the strongest pair **after sampling**. Given either endpoint, 99.07% or 99.68% of the residual partner distribution falls at the other endpoint’s redshift. At that redshift, the proxy favors log column density 20.4. The exact leading pair needs 20.6, which receives only 0.11% or 0.98% of the full partner probability. These conditional probabilities apply to those two specified anchors. The near-tie leading pair also has a redshift mismatch, so broadening the column choice alone would address only part of the observed problem.
+
+**Decision.** This version fails the prespecified advancement criteria. The conditional redshift and column results motivate testing those coordinates separately before advancing to a continuous model. Population calibration, RJMCMC, nested sampling and FILTER require further experiments.
+
+The two arms ran 32 independent seeds on each of the two fixed fluxes, using 1,024 distinct live M2 evaluations each (131,072 total). The program checks every evaluated likelihood against the separate 55,680-entry two-spectrum oracle. It reports common M0/M1 setup, one-time residual template preprocessing, per-spectrum proposal setup including 55,680 directional proxy scores, and live sampling time separately. This discrete pilot pays for the full proposal table.
+
+Run the benchmark and optionally regenerate both plots with the package’s `plot` extra installed.
+
+```bash
+python tools/explorations/residual_partner_pilot.py
+python tools/explorations/plot_residual_partner_pilot.py docs/_static/figures
+```
