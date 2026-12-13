@@ -383,7 +383,7 @@ evidence, ruling out 90% single-run reliability at this tolerance.
 | Separated | H3-B | 6.48 × 10⁻¹¹ | 1.67 × 10⁻¹⁰ | 32/32 | 0/32 | 0/32 |
 | Separated | H3-B8 | < 10⁻¹² | < 10⁻¹² | 32/32 | 0/32 | 0/32 |
 | Separated | H4 | 6.47 × 10⁻¹¹ | 1.33 × 10⁻¹⁰ | 32/32 | 0/32 | 0/32 |
-| Separated | H2 | 0.11290 | 0.12459 | 29/32 | 3/32 | 0/32 |
+| Separated | H2 | 0.11289 | 0.12459 | 29/32 | 3/32 | 0/32 |
 
 The median and P90 are absolute log-evidence errors in nats. The separated
 H3-B8 errors are indistinguishable from zero in this calculation.
