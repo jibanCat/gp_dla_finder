@@ -150,13 +150,13 @@ def plot_preflight(results, output):
     plt.close(fig)
 
 
-def plot_trials(trials, output):
+def plot_trials(trials, output, *, title="Does column spreading recover the evidence?"):
     fig, axes = plt.subplots(2, 1, figsize=(9, 6.4), sharex=True)
     fig.subplots_adjust(left=0.14, right=0.95, top=0.745, bottom=0.18, hspace=0.75)
     fig.text(
         0.06,
         0.945,
-        "Does column spreading recover the evidence?",
+        title,
         fontsize=18,
         fontweight="bold",
         color=NAVY,

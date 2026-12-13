@@ -74,6 +74,11 @@ def preflight(cache=None):
             "residual": pair_proposal(grid, case_id, residual),
             "spread": pair_proposal(grid, case_id, spread_columns(grid, residual)),
         }
+    return grid, weights, score_proposals(grid, weights, cache)
+
+
+def score_proposals(grid, weights, cache):
+    """Compare frozen partner designs against the same scoring oracle."""
     results = {}
     for case_id, (case, oracle) in enumerate(
         zip(SPECTRA, scoring_oracle(grid, cache), strict=True)
@@ -106,7 +111,7 @@ def preflight(cache=None):
             expected_mass,
             minimum,
         )
-    return grid, weights, results
+    return results
 
 
 def rules_out_trials(separated):
@@ -122,6 +127,11 @@ def run_trials(grid, weights, results):
     """Measure one new arm live. Replay the published control for the matched gate."""
     if rules_out_trials(results["separated"]):
         raise ValueError("the separated-spectrum bounds exclude the target")
+    return measure_trials(grid, weights, results, arm="spread", arm_id=2)
+
+
+def measure_trials(grid, weights, results, *, arm, arm_id):
+    """Evaluate the chosen screened arm and replay the original matched control."""
     trials = {}
     n_live = 0
     for case_id, (case, result) in enumerate(results.items()):
@@ -138,7 +148,7 @@ def run_trials(grid, weights, results):
         for rep in range(REPEATS):
             start = perf_counter()
             log_z, ids, scores = estimate(
-                weights[case]["spread"], [6062, case_id, 2, rep], evaluate
+                weights[case][arm], [6062, case_id, arm_id, rep], evaluate
             )
             seconds.append(perf_counter() - start)
             np.testing.assert_allclose(scores, result.oracle[ids], rtol=0, atol=1e-9)
@@ -208,6 +218,12 @@ def main():
         print("Preflight only; 0 live pair evaluations.")
         return
     trials = run_trials(grid, weights, results)
+    report_trials(trials)
+    return results, trials
+
+
+def report_trials(trials):
+    """Apply the same two-spectrum empirical gates to each new partner arm."""
     passed = True
     for case, trial in trials.items():
         median, p90 = np.percentile(abs(trial.errors), [50, 90])
@@ -222,7 +238,6 @@ def main():
         )
     passed &= np.count_nonzero(~trials["separated"].hits) <= 3
     print(f"Advance under all three approved criteria: {'yes' if passed else 'no'}")
-    return results, trials
 
 
 if __name__ == "__main__":

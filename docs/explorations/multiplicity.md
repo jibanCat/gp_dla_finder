@@ -192,3 +192,71 @@ The default builds the scoring oracle separately. An existing matching
 two-spectrum table may be supplied with `--oracle-cache PATH`. Use
 `--preflight-only` with the trial script to report the inclusion diagnostics
 before running the new arm.
+
+## Does multiplying the templates help on blended absorption?
+
+The previous proposal added two single-absorber flux decrements. The new
+proposal scores the product of the two individually broadened transmissions
+under the same pixel noise. This changes the approximate ranking when their
+absorption overlaps. We retained the M1-guided anchor mixture, equal sharing
+across eight partner columns per redshift and 20% uniform exploration. The
+uniform M2 prior and inverse-inclusion estimator use the exact normalized GP
+likelihood with the intrinsic transmissions multiplied before convolution.
+[Approved equations and analytical screen](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7673917829)
+
+We froze each proposal before scoring it against the cached oracle. We ranked
+the 435 redshift pairs by total proposal mass over their 64 column combinations.
+On the near tie, the block containing the largest contributor moved from rank
+80 to 2. Its individual inclusion rose from 1.18% to 35.45%. The second-largest
+contributor's block moved from rank 5 to 56, yet its individual inclusion rose
+from 1.67% to 17.04%. Block rank measures aggregate proposal mass, while
+inclusion measures the chance of evaluating one particular column combination.
+
+![Redshift block rank and pair inclusion for the smallest sets carrying at least 90% of the exact evidence.](../_static/figures/product-partner-inclusion.png)
+
+With the additive proposal, eight of the ten leading pairs would each exceed
+the upper tolerance on their own if drawn. The upper bound on single-run
+success was 20.97%. With the product proposal, none of those ten individually
+exceeded the upper tolerance. The analytical screen was inconclusive on both
+spectra, so we ran the approved live comparison.
+
+| Spectrum | Additive P90 | Product P90 | Product median | Within 0.25 nat | Dominant-set misses | M1/M2 reversals |
+|---|---:|---:|---:|---:|---:|---:|
+| Near tie | 4.32425 | 1.00301 | 0.48719 | 8/32 | 0/32 | 18/32 |
+| Separated | 0.00655 | 0.00658 | 0.00337 | 32/32 | 0/32 | 0/32 |
+
+P90 and median refer to the absolute log-evidence error in nats. Both designs
+spread the columns. Counts in the last three columns describe the product
+proposal. Each run evaluated 1,024 distinct pairs. The new arm used 65,536
+live likelihoods in total and matched the offline reference within 10⁻⁹ nat
+per log likelihood. The original uniform-partner control was replayed with
+its original seeds. The new arm uses seed vectors `[6062, case_id, 3, rep]`.
+
+![Signed log-evidence errors for the 64 product-proposal estimates and the tolerance band.](../_static/figures/product-partner-errors.png)
+
+**Decision.** The product proposal reduced P90 relative to the uniform-partner
+control by 87.46% on the near tie and 99.98% on the separated spectrum. The
+separated leading pair retained 100% inclusion. The near-tie P90 still exceeds
+0.25 nat. All 32 near-tie runs sampled at least one dominant pair, while 24
+missed the accuracy band. This result supports improving the treatment of
+overlap and leaves reliable integration across several peaks unresolved.
+
+The toy calculation builds a dense 256 by 256 proxy matrix per spectrum for
+27,840 admissible unordered pairs. In one local run, the product proposal took
+1.33 ms for the shared quadratic term and 6.98 and 4.62 ms to build the two
+proposals. Peak traced allocations were 3.76 MiB during proposal construction.
+These timings exclude the shared M0/M1 inputs, the offline reference, ranking
+diagnostics and exact sampling. They depend on the local numerical libraries.
+
+Run the numerical report or regenerate both plots using the plotting extra.
+Each command runs the experiment independently.
+
+```bash
+python tools/explorations/product_partner_pilot.py
+python tools/explorations/plot_product_partner_pilot.py docs/_static/figures
+```
+
+Both commands accept `--preflight-only` to skip live sampling and
+`--oracle-cache PATH` for the matching two-spectrum reference used by the
+column-spread pilot. With no cache each command enumerates a separate scoring
+reference.
