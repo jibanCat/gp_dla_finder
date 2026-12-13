@@ -260,3 +260,77 @@ Both commands accept `--preflight-only` to skip live sampling and
 `--oracle-cache PATH` for the matching two-spectrum reference used by the
 column-spread pilot. With no cache each command enumerates a separate scoring
 reference.
+
+## Does summing every column in four redshift blocks improve accuracy?
+
+On the near tie, the best observed P90 absolute log-evidence error fell
+from **1.00301 to 0.44153 nats**. Both ways of choosing four blocks still
+miss the 0.25-nat target. The separated spectrum remained within tolerance
+in all replays.
+
+Each of the 435 admissible redshift pairs defines a block of 64 column
+combinations. H3-A ranks blocks by the sum of H1 proposal probabilities.
+H3-B sums the exponentiated product scores before conditioning on an anchor
+or spreading column mass. We break ties by increasing redshift tuple.
+Each design includes all 256 pairs from the top four blocks exactly once
+and draws 768 distinct pairs from the complement. The two designs use the
+same H1 proposal on their respective complements, with inclusion probabilities
+rescaled and capped at one. All weights use the actual inclusion probabilities.
+The target remains the mean normalized likelihood over 27,840 unordered
+pairs. [Approved block experiment](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7674155661)
+
+![Evidence shares, block ranks and pair inclusion probabilities for the leading contributors.](../_static/figures/block-inclusion.png)
+
+The four blocks account for **48.58%** of near-tie evidence under A and
+**68.02%** under B. On the separated spectrum the shares are 99.6544% and
+over 99.9999%. Near-tie contributor 2 alone carries **19.82%**. Its block
+ranks 56th under A and sixth under B. Both leave it to the weighted remainder.
+Its inclusion probability falls from 17.04% under H1 to 14.23% under A and
+13.77% under B. B also leaves contributors 7 and 10 to the remainder, while
+A includes both with certainty. Covering more total mass can still leave
+substantial uncertainty in the remaining sum.
+
+The [tail bound](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7673917829)
+was inconclusive on both spectra. The [individual contribution check](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7623316632)
+settled the near tie. Whenever contributor 2 is drawn, its weighted term
+alone is 1.3935 (A) or 1.4400 (B) times the entire exact evidence. The upper
+limit is 1.2840 and every other term is nonnegative. The chance of that
+failure alone exceeds 10% in each design. We therefore skipped fresh live
+trials and used the existing oracle to replay the same sampling procedure.
+
+| Spectrum | Design | Median | P90 | Within 0.25 nat | M1/M2 reversals |
+|---|---|---:|---:|---:|---:|
+| Near tie | H1 | 0.48719 | 1.00301 | 8/32 | 18/32 |
+| Near tie | H3-A | 0.21399 | 0.44153 | 17/32 | 20/32 |
+| Near tie | H3-B | 0.33102 | 0.76220 | 7/32 | 19/32 |
+| Separated | H1 | 0.00337 | 0.00658 | 32/32 | 0/32 |
+| Separated | H3-A | 0.00346 | 0.00885 | 32/32 | 0/32 |
+| Separated | H3-B | 6.48 × 10⁻¹¹ | 1.67 × 10⁻¹⁰ | 32/32 | 0/32 |
+
+Median and P90 refer to absolute log-evidence errors in nats. Each replay
+included at least one pair from the smallest set carrying 90% of the evidence.
+Both H3 designs cleared the relative improvement threshold of 25% against the
+uniform-partner control on both spectra. The near-tie reductions were 94.48%
+and 90.47%. The separated dominant-pair miss count was zero for each design.
+The exact near-tie log odds favor M2 by only 0.0913 nat, so meeting the
+0.25-nat target can still leave the wrong winner.
+
+![Signed log-evidence errors from each replay. The separated panel uses a finer scale.](../_static/figures/block-errors.png)
+
+**Reproduction.** We froze the designs before accessing the 55,680 cached
+log likelihoods. Each estimate uses 1,024 distinct entries. The proxy still
+scores the entire toy grid. Stream vectors are `[6062, case_id, arm_id, rep]`
+with arm IDs 0, 3, 4 and 5 for the uniform-partner control, H1, H3-A and
+H3-B. Replaying H1 recovered all 64 previous live errors. These two fixed
+spectra test numerical integration. They cannot establish calibration or
+predict runtime on a continuous search.
+
+```bash
+python tools/explorations/block_pilot.py
+python tools/explorations/plot_block_pilot.py docs/_static/figures
+```
+
+Each command builds a separate offline oracle by default. Pass
+`--oracle-cache PATH` to reuse a matching table or `--preflight-only` to
+skip the replays and report inclusion diagnostics. The plotting command
+writes only the inclusion figure in that mode.

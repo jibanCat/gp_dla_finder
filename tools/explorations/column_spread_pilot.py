@@ -231,8 +231,9 @@ def report_trials(trials):
         within = np.count_nonzero(abs(trial.errors) <= TOLERANCE)
         misses = np.count_nonzero(~trial.hits)
         passed &= p90 <= TOLERANCE and gain >= 0.25
+        gain_text = ">99.9999%" if 0.999999 < gain < 1 else f"{gain:.4%}"
         print(
-            f"{case}: median {median:.6f}, P90 {p90:.6f} nats, gain {gain:.4%}, "
+            f"{case}: median {median:.7g}, P90 {p90:.7g} nats, gain {gain_text}, "
             f"misses {misses}/{REPEATS}, flips {trial.flips.sum()}/{REPEATS}, "
             f"within tolerance {within}/{REPEATS}"
         )

@@ -31,14 +31,18 @@ class ProductTemplates:
         squared = grid.singles**2
         self.penalty = (squared * (grid.mean / NOISE_SIGMA) ** 2) @ squared.T / 2
 
-    def conditional(self, grid, flux):
+    def logits(self, grid, flux):
+        """Unconditioned symmetric product scores, masked to admissible pairs."""
         # Expand the squared residual, dropping the common flux-only constant.
         weighted = grid.singles * (flux * grid.mean / NOISE_SIGMA**2)
         scores = weighted @ grid.singles.T - self.penalty
         logits = np.full_like(scores, -np.inf)
         left, right = grid.left, grid.right
         logits[left, right] = logits[right, left] = scores[left, right]
-        return softmax(logits, axis=1)
+        return logits
+
+    def conditional(self, grid, flux):
+        return softmax(self.logits(grid, flux), axis=1)
 
 
 def success_bound(share, rho):
