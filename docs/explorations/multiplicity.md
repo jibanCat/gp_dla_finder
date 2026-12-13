@@ -141,3 +141,54 @@ Run the benchmark and optionally regenerate both plots with the package’s `plo
 python tools/explorations/residual_partner_pilot.py
 python tools/explorations/plot_residual_partner_pilot.py docs/_static/figures
 ```
+
+## What changes if the residual chooses the redshift but leaves the column open?
+
+We kept the residual proposal's partner-redshift probabilities and divided each
+redshift's mass equally among its eight admissible column densities. The M1
+anchor mixture, 20% uniform pair component, uniform M2 prior and inverse
+inclusion weights are the same as in the residual pilot. [Reviewed proposal and decision criteria](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7654457862)
+
+We froze the proposal before consulting the existing two-spectrum oracle.
+On the separated spectrum, the inclusion probability of the pair carrying
+99.62% of the evidence rose from 16.77% to 100%. This cleared the necessary
+77.58% inclusion bound for a hit to fall within the 0.25-nat tolerance.
+On the near tie, inclusion of the largest contributor (21.81% of the exact
+evidence) fell from 2.42% to 1.18%. The fourth-ranked pair became easier to
+find, while inclusion of the ninth-ranked pair fell from 100% to 61.87%.
+
+![Near-tie evidence share and inclusion by rank, and separated leading-pair inclusion under three proposals.](../_static/figures/column-spread-inclusion.png)
+
+| Spectrum | P90 absolute log error, uniform partner | Original residual | Spread columns | Runs within 0.25 nat | Dominant-set misses | M1/M2 winner reversals |
+|---|---:|---:|---:|---:|---:|---:|
+| Near tie | 7.99668 | 2.99437 | 4.32425 | 2/32 | 7/32 | 26/32 |
+| Separated | 27.25443 | 5.61669 | 0.00655 | 32/32 | 0/32 | 0/32 |
+
+The three error columns are in nats. The last three columns apply to the new
+proposal. Each run used 1,024 distinct on-demand M2 likelihoods. All 65,536
+live values agreed with the scoring oracle within 10⁻⁹ nat in log likelihood.
+The preflight read 55,680 cached oracle values and used zero new M2 calls.
+The uniform-partner control was replayed from this table with its original
+seeds for the relative-error comparison.
+
+![Signed log-evidence errors for the column-spread proposal on both fixed spectra.](../_static/figures/column-spread-errors.png)
+
+**Decision.** Spreading the columns passed the 25% relative-improvement
+threshold on both spectra (45.92% and 99.98%) and the separated-pair miss
+limit (0/32). It failed the near-tie absolute-error gate. Broadening the
+column choice resolved the dominant-pair problem on the separated spectrum.
+The near-tie result favors testing how the proposal ranks *pairs of redshifts*
+before further tuning column probabilities. These runs vary the integration
+seed on two fixed fluxes. Generalization and calibration require new spectra.
+
+To reproduce the trial and its figures, run
+
+```bash
+python tools/explorations/column_spread_pilot.py
+python tools/explorations/plot_column_spread_pilot.py docs/_static/figures
+```
+
+The default builds the scoring oracle separately. An existing matching
+two-spectrum table may be supplied with `--oracle-cache PATH`. Use
+`--preflight-only` with the trial script to report the inclusion diagnostics
+before running the new arm.
