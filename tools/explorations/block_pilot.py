@@ -48,12 +48,12 @@ class Allocation:
         return ids
 
 
-def allocate(q, ranks, *, force):
+def allocate(q, ranks, *, n_blocks):
     """Reserve complete blocks, then cap and rescale H1 on the complement."""
-    mask = ranks <= N_BLOCKS if force else np.zeros(q.size, dtype=bool)
+    mask = ranks <= n_blocks
     fixed = np.flatnonzero(mask)
     remaining = np.flatnonzero(~mask)
-    if force and fixed.size != N_BLOCKS * len(GRID_LOG_NHI) ** 2:
+    if fixed.size != n_blocks * len(GRID_LOG_NHI) ** 2:
         raise ValueError("incomplete redshift blocks")
     rho = np.ones_like(q)
     rho[remaining] = inclusion_probabilities(q[remaining], BUDGET - fixed.size)
@@ -61,59 +61,69 @@ def allocate(q, ranks, *, force):
     return Allocation(q, ranks, fixed, remaining, rho)
 
 
-def freeze(grid):
-    """Build all rankings using the fluxes and M1, before reading any M2 values."""
-    pairs = np.column_stack((grid.z[grid.left], grid.z[grid.right]))
-    nodes, block, counts = np.unique(
-        pairs, axis=0, return_inverse=True, return_counts=True
-    )
-    if not np.all(counts == len(GRID_LOG_NHI) ** 2):
-        raise ValueError("expected a full column grid at each redshift pair")
-    block = block.ravel()
-    grouped = np.argsort(block, kind="stable").reshape(len(nodes), -1)
+class RedshiftBlocks:
+    """Group the unordered pair IDs once, in increasing redshift tuple order."""
 
-    def ranks(scores):
+    def __init__(self, grid):
+        pairs = np.column_stack((grid.z[grid.left], grid.z[grid.right]))
+        nodes, block, counts = np.unique(
+            pairs, axis=0, return_inverse=True, return_counts=True
+        )
+        if not np.all(counts == len(GRID_LOG_NHI) ** 2):
+            raise ValueError("expected a full column grid at each redshift pair")
+        self.block = block.ravel()
+        self.grouped = np.argsort(self.block, kind="stable").reshape(len(nodes), -1)
+        print(f"{len(nodes)} blocks of {counts[0]} pairs, {grid.left.size:,} scores")
+
+    def ranks(self, scores):
         # np.unique sorted the block labels lexicographically. Keep that tie break.
         order = np.argsort(-scores, kind="stable")
         rank = np.empty_like(order)
         rank[order] = np.arange(1, len(order) + 1)
-        return rank[block]
+        return rank[self.block]
 
-    print(f"{len(nodes)} blocks of {counts[0]} pairs, {grid.left.size:,} scores")
+    def rank_log_scores(self, scores):
+        """Rank sums of exponentiated pair scores without underflow in the tail."""
+        return self.ranks(logsumexp(scores[self.grouped], axis=1))
+
+
+def freeze(grid, blocks=None):
+    """Build all rankings using the fluxes and M1, before reading any M2 values."""
+    if blocks is None:
+        blocks = RedshiftBlocks(grid)
+
     templates = ProductTemplates(grid)
     designs = {}
     for i, case in enumerate(SPECTRA):
         logits = templates.logits(grid, grid.fluxes[i])
         q = pair_proposal(grid, i, spread_columns(grid, softmax(logits, axis=1)))
         np.testing.assert_allclose(q.sum(), 1, rtol=0, atol=1e-12)
-        rank_a = ranks(np.bincount(block, weights=q))
-        # Log of the block sum, up to a common shift, avoids underflow in the tail.
-        scores = logits[grid.left, grid.right]
-        rank_b = ranks(logsumexp(scores[grouped], axis=1))
+        rank_a = blocks.ranks(np.bincount(blocks.block, weights=q))
+        rank_b = blocks.rank_log_scores(logits[grid.left, grid.right])
         designs[case] = {
-            "control": allocate(pair_proposal(grid, i), rank_a, force=False),
-            "H1": allocate(q, rank_a, force=False),
-            "H3-A": allocate(q, rank_a, force=True),
-            "H3-B": allocate(q, rank_b, force=True),
+            "control": allocate(pair_proposal(grid, i), rank_a, n_blocks=0),
+            "H1": allocate(q, rank_a, n_blocks=0),
+            "H3-A": allocate(q, rank_a, n_blocks=N_BLOCKS),
+            "H3-B": allocate(q, rank_b, n_blocks=N_BLOCKS),
         }
     return designs
 
 
-def screen(arms, oracle):
+def screen(arms, oracle, streams=STREAMS):
     """Score the frozen sets and inspect individual contributions on a hit."""
     dominant, _ = dominant_pairs(oracle)
     top = np.flatnonzero(dominant)
     top = top[np.argsort(-oracle[top], kind="stable")]
     share = np.exp(oracle - logsumexp(oracle))
     diagnostics = {}
-    for name in STREAMS:
+    for name in streams:
         design = arms[name]
         rho = design.rho[top]
         covered = share[design.fixed].sum()
         bound = success_bound(share[top], rho)
         label = "inconclusive" if bound is None else f"at most {bound:.4%}"
         print(
-            f"{name}: {design.fixed.size} reserved pairs, {covered:.10%} exact share, "
+            f"{name}: {design.fixed.size} reserved pairs, {covered:.12g} exact share, "
             f"D90 tail bound {label}"
         )
         diagnostics[name] = {
@@ -128,7 +138,10 @@ def screen(arms, oracle):
                 f"(probability {rho[index]:.6%}, "
                 f"term {share[top[index]] / rho[index]:.6f})"
             )
-    print("D90 rank + share, then block rank and pair inclusion for H1 / A / B")
+    print(
+        "D90 rank + share, then block rank and pair inclusion for "
+        + " / ".join(streams)
+    )
     for r, value in enumerate(share[top]):
         print(
             f"{r + 1:4} {value:9.5%}   "
@@ -139,7 +152,7 @@ def screen(arms, oracle):
     return diagnostics
 
 
-def replay(case_id, arms, oracle, log_one):
+def replay(case_id, arms, oracle, log_one, streams=STREAMS):
     """Replay the exact estimator. No lookup is used to choose a pair."""
     log_z = logsumexp(oracle) - np.log(oracle.size)
     log_z1 = logsumexp(log_one) - np.log(log_one.size)
@@ -158,15 +171,16 @@ def replay(case_id, arms, oracle, log_one):
 
     control_errors, _ = replay_arm(arms["control"], 0)
     trials = {}
-    for name, stream in STREAMS.items():
+    for name, stream in streams.items():
         errors, hits = replay_arm(arms[name], stream)
         flips = (log_odds + errors > 0) != (log_odds > 0)
         trials[name] = TrialResults(errors, hits, flips, control_errors)
     return trials
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+def run_pilot(argv, description, build_designs, streams):
+    """Freeze every arm before opening the scoring table, then screen and replay."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--oracle-cache", type=Path, help="matching two-spectrum NPZ")
     parser.add_argument("--preflight-only", action="store_true", help="skip replay")
     args = parser.parse_args(argv)
@@ -174,7 +188,7 @@ def main(argv=None):
     tracemalloc.start()
     try:
         start = perf_counter()
-        designs = freeze(grid)
+        designs = build_designs(grid)
         elapsed = perf_counter() - start
         peak = tracemalloc.get_traced_memory()[1]
     finally:
@@ -188,17 +202,21 @@ def main(argv=None):
     diagnostics = {}
     for i, case in enumerate(SPECTRA):
         print(f"\n{case}")
-        diagnostics[case] = screen(designs[case], oracle[i])
+        diagnostics[case] = screen(designs[case], oracle[i], streams)
     if args.preflight_only:
         return diagnostics, None
     trials = {
-        case: replay(i, designs[case], oracle[i], grid.log_one[i])
+        case: replay(i, designs[case], oracle[i], grid.log_one[i], streams)
         for i, case in enumerate(SPECTRA)
     }
-    for name in STREAMS:
+    for name in streams:
         print(f"\n{name}, offline replay, {BUDGET:,} distinct pairs per estimate")
         report_trials({case: arms[name] for case, arms in trials.items()})
     return diagnostics, trials
+
+
+def main(argv=None):
+    return run_pilot(argv, __doc__, freeze, STREAMS)
 
 
 if __name__ == "__main__":

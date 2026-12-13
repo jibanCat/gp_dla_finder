@@ -334,3 +334,87 @@ Each command builds a separate offline oracle by default. Pass
 `--oracle-cache PATH` to reuse a matching table or `--preflight-only` to
 skip the replays and report inclusion diagnostics. The plotting command
 writes only the inclusion figure in that mode.
+
+## Does a wider cutoff or a different ranking protect the second pair?
+
+**Eight blocks passed the replay on both fixed spectra.** Using the same
+product ranking with four blocks gave a near-tie P90 absolute log-evidence
+error of 0.76220 nats. With eight blocks the P90 fell to 0.02144, all 32
+estimates were within 0.25 nat and none reversed the M1/M2 decision.
+We chose this sensitivity test after seeing the original ranks on these
+spectra. Independent sightlines are needed to measure generalization.
+[Approved rankings and allocation](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7674607163)
+
+Each design uses 1,024 distinct pairs and the same H1 proposal to sample
+the complement. H3-B ranks blocks by summing exponentiated product scores.
+The other arms change one choice each relative to H3-B.
+
+- **H3-B8** retains the ranking and sums eight complete blocks, leaving 512
+  draws for the complement. All ten leading near-tie pairs fall within the
+  first six blocks. The eight blocks contain 97.96% of the evidence.
+- **H4** keeps four blocks and includes rank-one continuum covariance in
+  scoring the product of individually broadened templates. Pair 2 moves
+  from block rank 6 to 2. Pairs 7 and 10 remain in block 5. The four
+  blocks contain 86.55% of near-tie evidence.
+- **H2** keeps four blocks and uses the M1 posterior to score a proposed
+  blend. Each candidate pair has a column-weighted mean redshift and the
+  log of its summed linear column. Gaussian kernels of one grid step in
+  each coordinate compare these values to the M1 atoms. Total columns can
+  extend beyond the M1 grid. The four blocks contain 62.42% of near-tie
+  evidence. On the separated spectrum the dominant block ranks 116th,
+  so the weighted remainder has to recover almost the entire integral.
+
+![Block ranks and inclusion probabilities, with the second contributor highlighted and selected evidence shares for both spectra.](../_static/figures/ranking-inclusion.png)
+
+All rankings use increasing redshift tuples to break ties. The M2 target
+remains uniform over 27,840 admissible unordered pairs. The exact likelihood
+uses the normalized GP and convolution of the product of intrinsic
+transmissions. The dominant-set tail bound was inconclusive throughout.
+H2 leaves near-tie pair 2 in block 5 with 13.84% inclusion. Whenever
+included, its weighted term alone contributes 1.433 times the exact
+evidence, ruling out 90% single-run reliability at this tolerance.
+
+| Spectrum | Design | Median | P90 | Within 0.25 nat | Dominant-set misses | M1/M2 reversals |
+|---|---|---:|---:|---:|---:|---:|
+| Near tie | H3-B | 0.33102 | 0.76220 | 7/32 | 0/32 | 19/32 |
+| Near tie | H3-B8 | 0.01782 | 0.02144 | 32/32 | 0/32 | 0/32 |
+| Near tie | H4 | 0.08377 | 0.24979 | 28/32 | 0/32 | 9/32 |
+| Near tie | H2 | 0.20099 | 0.82658 | 17/32 | 0/32 | 17/32 |
+| Separated | H3-B | 6.48 × 10⁻¹¹ | 1.67 × 10⁻¹⁰ | 32/32 | 0/32 | 0/32 |
+| Separated | H3-B8 | < 10⁻¹² | < 10⁻¹² | 32/32 | 0/32 | 0/32 |
+| Separated | H4 | 6.47 × 10⁻¹¹ | 1.33 × 10⁻¹⁰ | 32/32 | 0/32 | 0/32 |
+| Separated | H2 | 0.11290 | 0.12459 | 29/32 | 3/32 | 0/32 |
+
+The median and P90 are absolute log-evidence errors in nats. The separated
+H3-B8 errors are indistinguishable from zero in this calculation.
+H4 passes the empirical P90 rule by a narrow margin. Linear interpolation
+between the 28th and 29th ordered near-tie errors (0.23417 and 0.25153)
+gives 0.24979. Four individual estimates still exceed 0.25. The three
+separated H2 misses underestimate log evidence by about 4.28 nats each.
+
+![Signed replay errors and model reversals. The separated panel uses a symmetric logarithmic axis to show H2 misses and small errors together.](../_static/figures/ranking-errors.png)
+
+All three new designs reduced P90 by at least 25% against the matched
+uniform-partner control on each spectrum. The near-tie gains were 99.73%
+for H3-B8, 96.88% for H4 and 89.66% for H2. Each design met the limit of
+three separated misses. H3-B8 and H4 passed the 0.25-nat P90 threshold
+on both spectra. H3-B8 is the stronger candidate for live confirmation.
+
+**Cost and reproduction.** Freeze the rankings before opening the oracle.
+The recorded experiment reused 55,680 cached log likelihoods and made zero
+live M2 calls. Random streams use `[6062, case_id, arm_id, rep]` with IDs 0,
+5, 6, 7 and 8 for the matched control, H3-B, H3-B8, H4 and H2 respectively.
+H3-B8 reuses H3-B scores. H4 adds 27,840 GP proxy scores per spectrum.
+H2 shares 27,840 × 256 kernel values between spectra and applies a different
+M1 posterior to each. The report times these costs separately. The full
+proxy tables and block sums are specific to the toy grid.
+
+```bash
+python tools/explorations/ranking_pilot.py
+python tools/explorations/plot_ranking_pilot.py docs/_static/figures
+```
+
+Without a cache each command enumerates an offline reference. Both accept
+`--oracle-cache PATH` for the same two-spectrum NPZ as the four-block pilot.
+Use `--preflight-only` for the screen and inclusion diagnostics without
+replaying draws. The plot command then writes only the inclusion figure.
