@@ -47,10 +47,10 @@ def blend_scores(grid):
     return scores
 
 
-def freeze(grid):
+def freeze(grid, *, include_blend=True, verbose=True):
     """Hold H1 remainder weights fixed and change one choice per comparison."""
     blocks = RedshiftBlocks(grid)
-    baseline = freeze_baseline(grid, blocks)
+    baseline = freeze_baseline(grid, blocks, product_only=True)
     designs = {}
     start = perf_counter()
     for case, arms in baseline.items():
@@ -60,10 +60,13 @@ def freeze(grid):
             "H3-B": product,
             "H3-B8": allocate(product.weights, product.rank, n_blocks=8),
         }
-    print(
-        f"H3-B8 allocation from existing ranks: {(perf_counter() - start) * 1e3:.2f} ms"
-    )
-    for name, score in [("H4", gp_scores), ("H2", blend_scores)]:
+    if verbose:
+        elapsed = (perf_counter() - start) * 1e3
+        print(f"H3-B8 allocation from existing ranks: {elapsed:.2f} ms")
+    methods = [("H4", gp_scores)]
+    if include_blend:
+        methods.append(("H2", blend_scores))
+    for name, score in methods:
         start = perf_counter()
         values = score(grid)
         for case, row in zip(SPECTRA, values, strict=True):
@@ -74,7 +77,8 @@ def freeze(grid):
             q = designs[case]["H3-B"].weights
             designs[case][name] = allocate(q, ranks, n_blocks=N_BLOCKS)
         elapsed = (perf_counter() - start) * 1e3
-        print(f"{name} scores and allocation, both spectra: {elapsed:.2f} ms")
+        if verbose:
+            print(f"{name} scores and allocation, both spectra: {elapsed:.2f} ms")
     return designs
 
 

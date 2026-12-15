@@ -116,9 +116,9 @@ def run_case(case_id, case, log_null, singles, z, left, right, oracle, live_scor
 class PilotGrid:
     """Shared toy fluxes, single-absorber fits and exact pair likelihood service."""
 
-    def __init__(self):
+    def __init__(self, *, flux_seeds=None):
         self.fluxes, self.mean, self.factor, self.z, self.raw, self.kernel = (
-            make_problem(GRID_Z, absorber_sets=SPECTRA.values())
+            make_problem(GRID_Z, absorber_sets=SPECTRA.values(), flux_seeds=flux_seeds)
         )
         self.left, self.right = np.nonzero(self.z[None, :] - self.z[:, None] >= MIN_DZ)
         self.singles = np.array(

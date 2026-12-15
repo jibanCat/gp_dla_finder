@@ -86,3 +86,45 @@ def test_blend_score_keeps_totals_above_the_single_column_grid(pilot):
             weights = np.exp(log_one - log_one.max())
             expected = np.average(kernel, weights=weights)
             np.testing.assert_allclose(scores[row, h], expected, rtol=1e-10, atol=0)
+
+
+def test_independent_flux_seeds_preserve_the_fixed_pilot(pilot):
+    _, grid = pilot
+    from proposal_pilot import PilotGrid
+
+    # Changing a single seed must leave the other mock and all templates untouched.
+    first = PilotGrid(flux_seeds=[[6063, 0, 0], 701])
+    second = PilotGrid(flux_seeds=[[6063, 0, 0], [6063, 1, 0]])
+    np.testing.assert_array_equal(first.fluxes[1], grid.fluxes[1])
+    np.testing.assert_array_equal(first.fluxes[0], second.fluxes[0])
+    np.testing.assert_array_equal(grid.raw, second.raw)
+    assert np.all(np.any(second.fluxes != grid.fluxes, axis=1))
+    with pytest.raises(ValueError):
+        PilotGrid(flux_seeds=[701])
+
+
+def test_fresh_draws_precede_scoring_and_keep_the_budget(pilot, monkeypatch):
+    _, grid = pilot
+    import fresh_pilot as fresh
+
+    # The pilot fixture raises on any access to an exact M2 likelihood.
+    monkeypatch.setattr(fresh, "REPEATS", 2)
+    monkeypatch.setattr(fresh, "SHAPE", (2, 4, 2))
+    draws = fresh.select_fresh(grid)
+    assert np.unique(draws.fluxes.reshape(4, -1), axis=0).shape[0] == 4
+    assert np.all((draws.rho > 0) & (draws.rho <= 1))
+    for ids in draws.ids.reshape(-1, 1024):
+        assert np.unique(ids).size == 1024
+    for m, size in enumerate((0, 256, 512, 256)):
+        assert (draws.rho[:, m, :, :size] == 1).all()
+    # Complete sets are stored in pair-ID order, independently of the block ranks.
+    for g, r in np.ndindex(2, 2):
+        assert np.isin(draws.ids[g, 1, r, :256], draws.ids[g, 2, r, :512]).all()
+
+
+def test_fresh_estimator_uses_the_full_prior_and_counts_each_pair_once(pilot):
+    from fresh_pilot import log_estimate
+
+    # Known term 2 plus sampled term 3 with inclusion 1/2, on a three-pair grid.
+    actual = log_estimate(np.log([2.0, 3.0]), np.array([1.0, 0.5]), 3)
+    assert actual == pytest.approx(np.log(8.0 / 3.0))

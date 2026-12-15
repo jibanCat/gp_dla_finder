@@ -73,7 +73,6 @@ class RedshiftBlocks:
             raise ValueError("expected a full column grid at each redshift pair")
         self.block = block.ravel()
         self.grouped = np.argsort(self.block, kind="stable").reshape(len(nodes), -1)
-        print(f"{len(nodes)} blocks of {counts[0]} pairs, {grid.left.size:,} scores")
 
     def ranks(self, scores):
         # np.unique sorted the block labels lexicographically. Keep that tie break.
@@ -87,7 +86,7 @@ class RedshiftBlocks:
         return self.ranks(logsumexp(scores[self.grouped], axis=1))
 
 
-def freeze(grid, blocks=None):
+def freeze(grid, blocks=None, *, product_only=False):
     """Build all rankings using the fluxes and M1, before reading any M2 values."""
     if blocks is None:
         blocks = RedshiftBlocks(grid)
@@ -102,10 +101,11 @@ def freeze(grid, blocks=None):
         rank_b = blocks.rank_log_scores(logits[grid.left, grid.right])
         designs[case] = {
             "control": allocate(pair_proposal(grid, i), rank_a, n_blocks=0),
-            "H1": allocate(q, rank_a, n_blocks=0),
-            "H3-A": allocate(q, rank_a, n_blocks=N_BLOCKS),
             "H3-B": allocate(q, rank_b, n_blocks=N_BLOCKS),
         }
+        if not product_only:
+            designs[case]["H1"] = allocate(q, rank_a, n_blocks=0)
+            designs[case]["H3-A"] = allocate(q, rank_a, n_blocks=N_BLOCKS)
     return designs
 
 
@@ -152,7 +152,7 @@ def screen(arms, oracle, streams=STREAMS):
     return diagnostics
 
 
-def replay(case_id, arms, oracle, log_one, streams=STREAMS):
+def replay(case_id, arms, oracle, log_one, streams=STREAMS, *, selected=None):
     """Replay the exact estimator. No lookup is used to choose a pair."""
     log_z = logsumexp(oracle) - np.log(oracle.size)
     log_z1 = logsumexp(log_one) - np.log(log_one.size)
@@ -164,6 +164,8 @@ def replay(case_id, arms, oracle, log_one, streams=STREAMS):
         hits = np.empty(REPEATS, dtype=bool)
         for rep in range(REPEATS):
             ids = design.draw([6062, case_id, stream, rep])
+            if selected is not None:
+                selected[stream, rep] = ids
             weighted = oracle[ids] - np.log(design.rho[ids])
             errors[rep] = logsumexp(weighted) - np.log(oracle.size) - log_z
             hits[rep] = dominant[ids].any()
@@ -185,6 +187,10 @@ def run_pilot(argv, description, build_designs, streams):
     parser.add_argument("--preflight-only", action="store_true", help="skip replay")
     args = parser.parse_args(argv)
     grid = PilotGrid()
+    width = len(GRID_LOG_NHI) ** 2
+    print(
+        f"{grid.left.size // width} blocks of {width} pairs, {grid.left.size:,} scores"
+    )
     tracemalloc.start()
     try:
         start = perf_counter()

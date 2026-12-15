@@ -30,22 +30,24 @@ def intrinsic(wave, z, log_nhi):
     return voigt_absorption(wave, 10**log_nhi, z, num_lines=1, broadening=False)
 
 
-def make_problem(redshift_grid, *, absorber_sets=None):
-    """Use a rank-one continuum GP and known Gaussian pixel noise for all mocks."""
+def make_problem(redshift_grid, *, absorber_sets=None, flux_seeds=None):
+    """Use shared seed 701 by default or one independent seed per injection."""
     padded = 4950.0 * 10 ** (np.arange(-124, 125) * 1e-4)
     kernel = lsf_kernel("desi-r3000-7tap")
     n_pixel = len(padded) - len(kernel) + 1
     x = np.linspace(-1, 1, n_pixel)
     mean = 0.93 + 0.04 * np.cos(3 * x)
     factor = 0.10 * (1 + 0.5 * x)
-    rng = np.random.default_rng(701)
-    continuum = mean + factor * rng.normal()
-    noise = NOISE_SIGMA * rng.normal(size=n_pixel)
-
     fluxes = []
     if absorber_sets is None:
         absorber_sets = CASES.values()
-    for absorbers in absorber_sets:
+    absorber_sets = tuple(absorber_sets)
+    if flux_seeds is None:
+        flux_seeds = [701] * len(absorber_sets)
+    for absorbers, seed in zip(absorber_sets, flux_seeds, strict=True):
+        rng = np.random.default_rng(seed)
+        continuum = mean + factor * rng.normal()
+        noise = NOISE_SIGMA * rng.normal(size=n_pixel)
         transmission = np.ones_like(padded)
         for z, column in absorbers:
             transmission *= intrinsic(padded, z, column)

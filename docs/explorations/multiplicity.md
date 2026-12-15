@@ -418,3 +418,85 @@ Without a cache each command enumerates an offline reference. Both accept
 `--oracle-cache PATH` for the same two-spectrum NPZ as the four-block pilot.
 Use `--preflight-only` for the screen and inclusion diagnostics without
 replaying draws. The plot command then writes only the inclusion figure.
+
+## Do eight blocks work on independent sightlines?
+
+**H3-B8 and H4 passed both geometries.** The eight-block product ranking
+(H3-B8) had the lowest observed P90 absolute log-evidence error on both.
+It also produced the largest single error of the two finalists.
+[Approved live and fresh tests](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7675302870)
+
+**Live confirmation.** On the original two spectra, H3-B8 and H4 each
+ran 32 seeds per spectrum and evaluated 1,024 distinct pairs per run.
+All 131,072 on-demand log likelihoods and 128 signed errors matched the
+cached replay exactly on this system, within the 10⁻⁹-nat requirement.
+The selected IDs matched the previous revision. These checks exercise the
+on-demand likelihood path at the original fluxes.
+
+**Independent draws.** We kept the two injection geometries and drew a new
+continuum coefficient and pixel noise for each of 64 sightlines. We retained
+all 32 per geometry and froze one draw per method on every flux before
+computing any fresh exact M2 values. Each method used the same 1,024-pair
+budget. The reference enumerated all 27,840 admissible unordered pairs
+per sightline, or 1,781,760 exact log likelihoods shared across methods.
+The uniform M2 prior and joint convolution in the likelihood are unchanged.
+
+The close geometry uses the original near-tie injection. Its new exact
+M2-over-M1 log posterior odds range from −4.46 to +6.11 nats. The oracle
+favored M2 over M1 on only 11 of those 32 spectra despite two injected
+absorbers. A reversal below means disagreement with the oracle's M1/M2
+ordering. The two decisions can agree even when both favor M1
+for a two-absorber injection.
+
+| Geometry | Method | Median | P90 | Within 0.25 nat | D90 misses | M1/M2 reversals |
+|---|---|---:|---:|---:|---:|---:|
+| Close | Uniform partner | 2.90969 | 6.21258 | 1/32 | 23/32 | 7/32 |
+| Close | H3-B | 0.12673 | 0.56535 | 23/32 | 0/32 | 1/32 |
+| Close | H3-B8 | 0.00514 | 0.11263 | 31/32 | 0/32 | 0/32 |
+| Close | H4 | 0.08552 | 0.20266 | 30/32 | 0/32 | 0/32 |
+| Separated | Uniform partner | 0.14718 | 6.04585 | 19/32 | 4/32 | 0/32 |
+| Separated | H3-B | 2.80 × 10⁻⁸ | 1.53 × 10⁻⁶ | 32/32 | 0/32 | 0/32 |
+| Separated | H3-B8 | 1.85 × 10⁻¹³ | 7.58 × 10⁻¹⁰ | 32/32 | 0/32 | 0/32 |
+| Separated | H4 | 2.20 × 10⁻⁸ | 1.08 × 10⁻⁶ | 32/32 | 0/32 | 0/32 |
+
+Median and linearly interpolated P90 are absolute log-evidence errors in
+nats. A D90 miss means the sample contains none of the smallest set of
+pairs carrying at least 90% of exact evidence. On close pairs, H3-B8 and
+H4 reduced P90 by 98.19% and 96.74% versus the matched uniform-partner
+control. Both also exceeded the 25% improvement threshold on separated
+pairs and had zero separated misses against a limit of three. H3-B failed
+the close-geometry P90 limit of 0.25 nat.
+
+![Signed errors for one estimate on each independent spectrum. Crosses indicate dominant-set misses.](../_static/figures/fresh-errors.png)
+
+**The remaining failure.** On close replicate 12 (zero-based), H3-B8
+overestimated log evidence by 1.59619 nats. Pair ID 13578 carried 3.345%
+of the exact evidence. Its block ranked ninth, just outside the eight
+complete blocks. It was drawn with inclusion probability 0.8434%, so its
+weighted contribution alone was 3.966 times the entire exact evidence.
+H4 ranked the same block second and had a signed error of −0.13130 on
+this spectrum. H4's own two failures occurred on replicates 14 and 15
+(+0.38393 and −0.32218 nats). One draw per flux mixes variation across
+sightlines with integration noise. It cannot establish a failure probability
+for a specific spectrum or validate posterior calibration.
+
+![Median, P90 and tolerance counts for repeated integration at fixed flux and independent fresh sightlines.](../_static/figures/fresh-comparison.png)
+
+**Reproduction.** The fixed draws use the prior pilot's seed vectors.
+For geometry index `g` (0 close, 1 separated) and replicate `r` (0 through
+31), use `[6063, g, r]` for the continuum and noise, and
+`[6064, g, arm_id, r]` for integration. Arm IDs are 0, 5, 6 and 7 in table
+order. Run the numerical experiment once and plot from its summary.
+
+```bash
+python tools/explorations/fresh_pilot.py --output results.npz
+python tools/explorations/plot_fresh_pilot.py results.npz docs/_static/figures
+```
+
+The first command builds the fixed reference separately unless given
+`--oracle-cache PATH` for the original two-spectrum NPZ. Add
+`--save-fresh fresh.npz` to save the new oracle, mock fluxes, M1 log
+likelihoods, pair indices, selected IDs and inclusion probabilities.
+The fresh oracle batches 64 fluxes per convolved profile. The proposals
+also score the entire toy grid. These costs limit what can be inferred
+about speed on a continuous search.
