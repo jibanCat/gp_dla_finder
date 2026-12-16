@@ -170,7 +170,11 @@ class Config:
     #: was built, and reproduces the Faddeeva implementation behind the deployed
     #: catalogues. ``"torch"`` builds the same profiles in batches on the
     #: likelihood device; it needs the torch extra and ``likelihood_backend=
-    #: "torch"``. Naming a backend that was not built raises at construction
+    #: "torch"``. It is meant for CUDA, where it removes the host-side profile
+    #: construction that otherwise dominates the run. On a CPU node with one
+    #: worker per core the NumPy backend measured faster end to end (the torch
+    #: one reached 0.82 of its rate on 64 cores), so keep ``"numpy"`` there.
+    #: Naming a backend that was not built raises at construction
     #: time rather than silently falling back to a different forward model.
     voigt_backend: str = "numpy"
     #: Named line-spread function; see :mod:`gp_dla_finder.voigt`.
