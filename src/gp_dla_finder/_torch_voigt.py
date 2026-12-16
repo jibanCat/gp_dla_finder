@@ -97,11 +97,15 @@ _DAWSON_STEP: float = 0.25
 _SQRT_PI: float = math.sqrt(math.pi)
 
 #: Absorbers per kernel call on the CPU. The kernel's intermediate arrays hold
-#: (absorbers, lines, pixels) doubles; near 64 absorbers they still fit the
-#: cache of one core, and the time per profile is lowest there (measured on an
-#: EPYC 7763: 180, 166, 221 and 330 microseconds at 16, 64, 256 and 1024). A
-#: GPU has no such optimum, so CUDA batches are built in one call.
-_CPU_ABSORBERS_PER_CALL: int = 64
+#: (absorbers, lines, pixels) complex doubles, about 90 kB per absorber, and a
+#: production node runs one worker per core, so each worker has only its share
+#: of the cache. Timed with 64 simultaneous copies on a 64-core EPYC 7763
+#: (``parity/voigt_benchmark.py --cpu-absorbers-per-call``): 753, 353, 308, 735
+#: and 3568 microseconds per profile at 1, 4, 16, 64 and 256 absorbers per
+#: call, against 340 for the NumPy backend under the same load. A single
+#: process is fastest near 64 (166 microseconds) and loses little at 16 (178).
+#: A GPU has no such optimum, so CUDA batches are built in one call.
+_CPU_ABSORBERS_PER_CALL: int = 16
 
 
 def _dawson(x: torch.Tensor) -> torch.Tensor:
