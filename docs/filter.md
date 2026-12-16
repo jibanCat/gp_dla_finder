@@ -1,83 +1,37 @@
-# FILTER: fast screening, not full-grid evidence
+# FILTER screening and adaptive model comparison
 
-FILTER is useful for a quick first pass through many spectra. It does not give
-the same calculation as the full grid, so you should treat it as a screening
-method. This page shows what it computes and how large the differences were in
-our constructed test set.
+Use FILTER to screen many sightlines quickly. For a candidate near your
+detection threshold, rerun the full grid before deciding. The API label
+`exact` refers to that finite grid. It makes no claim of convergence.
 
-:::{important}
-**FILTER is opt-in.** This package’s DESI presets use the full configured
-QMC grid. You have to request FILTER explicitly, and its output remains labeled
-`filter` in the `Result`, each catalog row, and the run record.
+## Single-absorber screening
 
 ```python
-Config.desi_y3(max_absorbers=1)  # full grid (default)
-Config.desi_y3(max_absorbers=1, filter_low_likelihood=True)  # opt-in screening
+from gp_dla_finder import Config
+
+full = Config.desi_y3(max_absorbers=1)
+screen = full.replace(filter_low_likelihood=True)
 ```
-:::
 
-## A note on the word "exact"
-
-The name `mode="exact"` is there for API compatibility. In practice, it means
-*use the whole configured QMC grid instead of a prefix*. It does not mean an
-analytic integral, zero numerical error, or proven convergence.
-
-For v0.1, we use the **100,000-sample full-grid result** as a practical
-reference. It is already slow on a laptop, and the result still changes between
-10,000 and 100,000 samples, so this should not be read as proof of convergence.
-
-## What FILTER computes
-
-For the **one-absorber** evidence, FILTER uses a fixed prefix. With the Lyman
-continuum disabled, its evidence matches the reference `FILTER=1` result bitwise. The
-region-of-interest refinement does not contribute at $k = 1$; the calculation
-uses the same quasi-Monte-Carlo estimator restricted to the first
-`max(num_samples // 20, 5000)` grid points.
-
-This has two practical consequences:
-
-* **The saving is not 20× everywhere.** The 5000-sample floor gives ~2× at
-  the 10,000-sample operating point, ~10× at 50,000, and reaches ~20× only at
-  100,000;
-* **The error is deterministic.** A prefix of a low-discrepancy sequence remains
-  low-discrepancy. Its error is much smaller than the error from a random
-  subsample, but it does not average away.
-
+Rank candidates by {attr}`~gp_dla_finder.finder.Result.screening_score`.
+The saving depends on how much of the grid the
+{func}`~gp_dla_finder.gp.evidence.coarse_scan_size` prefix covers.
 
 ![Configured sample budget against the number of samples FILTER evaluates, showing a fixed 5,000-sample prefix at every budget](_static/figures/filter-prefix-universal.svg)
 
-*The 5,000-sample floor in `max(num_samples // 20, 5000)`, computed with `coarse_scan_size`. At the 10,000- and 100,000-sample operating points, FILTER evaluates the same prefix. The speedup grows while the estimate remains unchanged.*
-
-## Raising `num_samples` does not improve a FILTER result
-
-At both the 10,000- and 100,000-sample operating points, FILTER evaluated
-**exactly 5000 samples** and returned the same answer: identical posteriors to
-within 3.9 × 10⁻¹⁵ and log-evidences to within 2.3 × 10⁻¹³ nat across the corpus,
-which is floating-point round-off.
-
-The full-grid estimator continues to change. Its posterior for the marginal
-case increases from 0.5008 at 10,000 samples to 0.5176 at 100,000 samples.
-
-:::{important}
-The gap between the two therefore **grows** with `num_samples`. A larger grid
-changes only the full-grid result. FILTER appears faster by comparison, but the
-screening calculation itself has not improved.
-:::
-
 ## Runtime and measured differences
 
-Measured over a fifteen-case generated corpus (`tools/compare_filter.py`), with
-classification taken at thresholds of 0.5, 0.9 and 0.98, **against the adopted
-100k full-grid reference**:
+On 15 generated spectra, `tools/compare_filter.py` compares the M1 prefix
+with the **full grid at the same budget** in each row. The classification
+thresholds are 0.5, 0.9 and 0.98. Both budgets use the same 5,000-point
+prefix here. The full-grid result can move as the budget changes.
 
 | operating point | classification differences | worst \|Δ p_absorber\| | worst \|Δ log Z\| | speedup |
 |---|---|---|---|---|
 | 10,000 samples | **1 / 15** | 8.3 × 10⁻³ | 32.7 nat | ~2× |
 | 100,000 samples | **3 / 15** | 2.0 × 10⁻² | 178.3 nat | ~20× |
 
-**Classification can differ.** An earlier eight-case corpus showed no
-differences because every posterior was saturated at 1.000000. In the present
-corpus, cases constructed to lie near a threshold can fall on opposite sides:
+At 100,000 samples these three cases crossed a threshold.
 
 | case | 100k full-grid | filter | threshold |
 |---|---|---|---|
@@ -85,51 +39,57 @@ corpus, cases constructed to lie near a threshold can fall on opposite sides:
 | `marginal-p090` | 0.90072 | 0.89123 | 0.9 |
 | `marginal-p098` | 0.97932 | 0.98275 | 0.98 |
 
-All three appear at 100,000 samples; at 10,000 only `marginal-p050` does. Both
-directions occur. For `marginal-p098`, FILTER crosses the threshold while the
-100,000-sample full-grid reference does not.
+At 10,000 samples only `marginal-p050` crossed a threshold. The marginal
+spectra were constructed near decision boundaries, so these counts do
+not estimate a survey error rate. Even a posterior near one can hide a
+large evidence difference. The high-column DLA changed by 178 nat.
 
-:::{warning}
-**The reference also moves.** `marginal-p090` and `marginal-p098` change sides
-between the 10,000- and 100,000-sample full-grid results. So we should not say
-that FILTER is wrong and the full grid is physically right. The 100,000-sample
-result is simply the practical reference we use for v0.1.
-:::
+These comparisons cover M0 and M1 only. The adaptive search can use
+additional proposals beyond the prefix.
 
-**Reported evidences move much more than posteriors.** The high-column DLA moves
-by 178 nat while its posterior remains saturated at 1.0. This difference matters
-for log Bayes factors, model-comparison statistics, and downstream analyses that
-use `log Z`.
+## DESI FILTER with two through four absorbers
 
-**Multiple absorbers were not a special failure mode in this small corpus.** The
-three cases, with two separated, two blended, and strong-plus-weak absorbers,
-showed no classification differences and changed by at most 21 nat. The model
-selection in this comparison uses the null and one-absorber models and reports
-at most one candidate per spectrum. The experimental full-grid ladder can fit
-up to four absorbers, as described in {doc}`lls`.
+For the [historical LOA V1 comparison](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/slurm/nersc/production/loa_nersc_v1.env#L32-L48),
+use the configuration from the executable parity test. Import
+`Config` from `gp_dla_finder` as above.
 
-:::{warning}
-If you need model comparison, a column-density distribution fit, an
-evidence-weighted stack, or a posterior near a decision threshold, rerun the
-full-grid path. FILTER is mainly for the rough first look.
-:::
+```{literalinclude} ../parity/test_desi_filter_catalogue.py
+:language: python
+:start-at: config = Config.desi_y3(
+:end-before: model, grid = load_model()
+:dedent: 4
+```
 
-:::{note}
-This corpus is fifteen *generated* spectra. The marginal cases were constructed by
-bisecting on column density until the full-grid posterior landed on a threshold,
-so **3/15 reflects how the corpus was built and is not a survey error rate**. The
-useful conclusion is that decision differences do occur and can go in either
-direction. FILTER remains supported, opt-in, and provisional.
-:::
+Supply your `spectrum`, `targetid` and sky coordinates in degrees. A zero
+catalogue threshold exports the winning components as in the DESI writer.
 
-## The screening score
+```python
+from gp_dla_finder.finder import Finder, results_to_catalogue
 
-In FILTER mode, each absorber row carries `GPDLF_SCREENING_SCORE`, the prefix log
-Bayes factor for absorber over null. Use it as a **ranking statistic**, not a
-probability or full-grid evidence. In full-grid mode it is `NaN`, which just
-means that no screening step was run.
+result = Finder(config).run(spectrum, targetid=targetid)
+if result.completed:
+    print(result.ladder.log_evidences, result.ladder.selected_model)
+catalogue = results_to_catalogue(
+    [result],
+    detection_threshold=0.0,
+    sky_coordinates={targetid: (ra_deg, dec_deg)},
+)
+```
 
-## Reproducing it
+For science fits, keep the default joint broadening. See {doc}`lls` for
+continuum opacity and {mod}`gp_dla_finder.multi` for the adaptive ladder.
+The comparison uses shared inputs. Historical NERSC production reproduction
+remains unverified.
+
+### Catalogue error columns
+
+`GPDLFERR=desi_m1_local_rms` identifies local M1 grid widths. A single grid
+point can dominate them, even for a multi-absorber fit. Their coverage is
+uncalibrated. See {attr}`~gp_dla_finder.config.Config.uses_desi_filter_rms`,
+{func}`~gp_dla_finder.multi.desi_local_rms`
+and the [upstream estimator](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/compute_1sigma_errors.py#L113-L191).
+
+## Reproduce the single-absorber benchmark
 
 ```bash
 python tools/compare_filter.py --samples 10000 --json filter_10k.json

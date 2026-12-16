@@ -224,13 +224,14 @@ def test_the_readme_finder_example_runs():
 
 
 def test_the_readme_does_not_show_a_refused_configuration():
-    """max_absorbers above the implemented limit raises; do not advertise it."""
-    import re as _re
+    """Pass explicit README search depths through the Finder's real guard."""
+    from gp_dla_finder import Config  # noqa: F401  (used by eval)
+    from gp_dla_finder.finder import Finder
 
     for expression in _readme_config_expressions():
         if "max_absorbers" in expression:
-            value = int(_re.search(r"max_absorbers\s*=\s*(\d+)", expression).group(1))
-            assert value <= 2, f"README advertises {expression}, which is refused"
+            config = eval(expression)  # noqa: S307 - checked repository documentation
+            Finder(config, warn_about_threads=False)
 
 
 # --- the customisation page's snippets must run too --------------------------
@@ -397,10 +398,9 @@ def test_every_packaged_preset_agrees_with_its_own_grid():
 def test_every_finder_the_page_builds_can_actually_be_built():
     """The README once shipped ``Finder(Config.desi_y3())``, which raised.
 
-    Every preset declares ``max_absorbers=4`` and the Finder refuses more than
-    two, so a page that builds a Finder from a bare preset is broken for its
-    reader. This runs each one, and expects a refusal only where the page says
-    to expect one.
+    Named presets request four absorbers by default. A multi-absorber
+    Finder requires the experimental opt-in. Check each documented call
+    against the same construction guard a reader encounters.
     """
     from gp_dla_finder import Config  # noqa: F401  (used by eval)
     from gp_dla_finder.finder import Finder  # noqa: F401  (used by eval)

@@ -6,18 +6,9 @@ the DESI GP-DLA finder, packaged so you can use it without the full production
 pipeline.
 
 :::{warning}
-**Version `0.1.0`.** At the moment, the supported workflow compares
-the null and one-absorber models. The two-absorber model is also workable in a
-production workflow when you opt in. Its current statistical estimator remains
-experimental: it follows the reference implementation on the cases we have
-checked, but robust posterior inference, especially for close pairs, will need
-a more advanced sampler.
-
-Reported redshifts and column densities are the best evaluated grid points.
-They are useful for locating and inspecting a candidate, but probably not
-reliable enough to quote as precision measurements yet. The package is already
-useful for candidate finding and method development; broader validation is
-still needed before unrestricted science production. See {doc}`caveats`.
+The default Finder compares the null and one-absorber models. Searches
+through M4 are experimental. Treat reported grid points as preliminary
+locations. See {doc}`caveats` for the scope of validation.
 :::
 
 For one spectrum, the input is
@@ -45,7 +36,8 @@ answer different questions:
 
 **model-posterior probability**
 : $p(\mathcal{M}_k \mid D)$, obtained by combining evidences with the
-  absorber-existence prior. This is the quantity used for a detection threshold.
+  absorber-existence prior. Apply the detection threshold to `p_absorber`,
+  the total posterior probability of at least one absorber.
 
 **conditional parameter posterior**
 : $p(z_{\rm abs}, N_{\rm HI} \mid D, \mathcal{M}_1)$ — where the absorber is,
@@ -54,11 +46,8 @@ answer different questions:
   measurement.
 
 **FILTER screening score**
-: the FILTER-prefix log Bayes factor. FILTER is fast, approximate, and
-  **opt-in**. In a small set of 15 constructed examples, it changed the
-  classification in three cases relative to the adopted 100,000-sample
-  full-grid reference. This is a useful warning near the detection threshold,
-  not a survey error rate. See {doc}`filter`.
+: ranks candidates during opt-in screening. See {doc}`filter` for the
+  measured differences near detection thresholds.
 
 ```{toctree}
 :maxdepth: 2

@@ -8,7 +8,8 @@ python -m pip install 'gp_dla_finder==0.1.0'
 
 The inference core requires NumPy and SciPy. It does not require a compiler.
 
-For development, install from a checkout instead:
+Install from a checkout to use the M2–M4 adaptive search or the Lyman-limit
+continuum described in these pages:
 
 ```bash
 pip install -e '/path/to/gp_dla_finder[dev]'
@@ -23,7 +24,7 @@ pip install -e '/path/to/gp_dla_finder[dev]'
 | `sdss` | `astropy` |
 | `performance` | `threadpoolctl`, for the BLAS thread diagnostic; see {doc}`performance` |
 | `plot` | `matplotlib` |
-| `dev` | everything above plus the test and lint toolchain |
+| `dev` | `legacy` and `performance` extras plus the test and lint toolchain. Add `desi` for FITS I/O and `plot` for plotting. |
 | `docs` | Sphinx and the theme used to build these pages |
 
 ## What the released install gives you

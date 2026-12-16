@@ -482,28 +482,14 @@ def test_the_supported_multiplicities_are_accepted(supported):
     )
 
 
-# --- FILTER plus M2 is not a validated combination (correction 5) ------------
-
-
-def test_filter_with_two_absorbers_is_refused():
-    """The hybrid is neither full-grid M2 nor the reference's FILTER path.
-
-    In FILTER mode the one-absorber proposal covers only the evaluated prefix
-    while the two-absorber scan walks the whole first-absorber grid.
-    """
+def test_filter_with_two_absorbers_requires_the_experimental_opt_in():
     from gp_dla_finder.config import Config
-    from gp_dla_finder.finder import Finder
+    from gp_dla_finder.finder import ExperimentalFeatureNotEnabled, Finder
 
-    with pytest.raises(NotImplementedError, match="FILTER is not supported"):
-        Finder(
-            Config.desi_y3_fast(
-                enable_tau_eb=False,
-                max_absorbers=2,
-                filter_low_likelihood=True,
-                experimental_multi_absorber=True,
-            ),
-            warn_about_threads=False,
-        )
+    config = Config.desi_y3_fast(max_absorbers=2, filter_low_likelihood=True)
+    with pytest.raises(ExperimentalFeatureNotEnabled):
+        Finder(config, warn_about_threads=False)
+    Finder(config.replace(experimental_multi_absorber=True), warn_about_threads=False)
 
 
 def test_filter_remains_available_for_the_one_absorber_path():

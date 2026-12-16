@@ -34,8 +34,9 @@ Config(preset="custom")  # explicitly non-standard
 The current Result coordinates are the best evaluated grid points. They are
 usable for finding and inspecting a candidate, but probably not reliable enough
 for science production yet. The package does not currently provide a validated
-MAP estimate, posterior mean, or credible interval, so the uncertainty fields
-remain `NaN`.
+MAP estimate, posterior mean, or credible interval. DESI-compatible FILTER
+catalogues can report the upstream local M1 RMS widths for each component.
+The FITS keyword `GPDLFERR` identifies that algorithm. See {doc}`filter`.
 
 For a fixed absorber count, HMC or another continuous posterior sampler could
 provide better estimates and credible intervals once it has been validated.
@@ -59,8 +60,8 @@ The reference implementation uses a BOSS $R=2000$ kernel in its Python module an
 a DESI $R\simeq3000$ kernel in its compiled extension. These are different
 forward models. The profiles differ by up to approximately $4\times10^{-2}$ at
 $\log_{10} N_{\rm HI}=19$, with the largest difference below the validated DLA
-regime. This package provides both kernels by name and requires an explicit
-choice.
+regime. The Finder defaults to `desi-r3000-7tap`. Choose `boss-r2000-7tap`
+for the BOSS profile or set the kernel explicitly when reproducing a run.
 
 ## What we have checked so far
 

@@ -1,9 +1,8 @@
 # API reference
 
 :::{warning}
-The public API is **not frozen** and may change before v0.1. The supported
-Finder/Result path is M0 versus M1. The experimental full-grid Finder supports
-model ladders through M4 with optional H I continuum absorption.
+The public API may change in subsequent releases. For worked examples see
+{doc}`tutorial` and {doc}`filter`.
 :::
 
 ## Finder and results
@@ -44,6 +43,17 @@ model ladders through M4 with optional H I continuum absorption.
 
 .. automodule:: gp_dla_finder.gp.likelihood
    :members: log_mvnpdf_low_rank, effective_optical_depth
+```
+
+## Multi-absorber evidence
+
+```{eval-rst}
+.. automodule:: gp_dla_finder.multi
+   :members: ModelLadder
+
+The following helper implements the historical DESI width convention.
+
+.. autofunction:: gp_dla_finder.multi.desi_local_rms
 ```
 
 ## Priors, grids and models

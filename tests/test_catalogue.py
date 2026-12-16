@@ -289,7 +289,7 @@ def test_legacy_export_writes_nan_rather_than_inventing_uncertainties(
         assert np.all(np.isnan(data["Z_DLA_ERR"]))
         assert np.all(np.isnan(data["NHI_ERR"]))
         comments = " ".join(str(c) for c in hdul["DLACAT"].header["COMMENT"])
-        assert "validated estimator" in comments.lower()
+        assert "unmeasured z_dla_err and nhi_err are nan" in comments.lower()
 
 
 def test_the_legacy_probability_fields_are_carried_independently(tmp_path, catalogue):

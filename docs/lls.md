@@ -181,7 +181,9 @@ cfg = config.replace(
     include_lyman_limit=True,
 )
 fit = Finder(cfg, model=load_model("eboss_dr16q_minus_dr12q")).run(spectrum)
-print(fit.ladder.model_labels, fit.ladder.log_evidences, fit.ladder.model_posteriors)
+if fit.completed:
+    ladder = fit.ladder
+    print(ladder.model_labels, ladder.log_evidences, ladder.model_posteriors)
 for component in fit.absorber_candidates:
     print(component.grid_z_abs, component.grid_log_nhi, component.lls_edge_coverage)
 ```
@@ -201,11 +203,11 @@ masking follows the instrumental convolution.
 With multiple absorbers, `multi_absorber_convolution="auto"` selects the joint
 rule for both lines-only and continuum-enabled fits. Set
 `multi_absorber_convolution="legacy"` to reproduce historical DESI broadening.
-Single-component and unbroadened fits have no ordering ambiguity. The full
-ladder uses one seeded sequential-resampling stream. Its proposal and model
-penalties follow the [pinned reference](https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L457-L600).
-An exhausted rung and the unattempted higher rungs have NaN log evidence.
-Exported runs record joint broadening in `GPDLF_EXPERIMENTAL` as `joint_lsf`.
+Single-component and unbroadened fits have no ordering ambiguity.
+For the historical redshift guard see
+{attr}`~gp_dla_finder.config.Config.min_z_separation_kms`.
+Extended FITS and structured JSON record joint broadening in
+`GPDLF_EXPERIMENTAL` as `joint_lsf`.
 The structured catalogue carries each rung and the winning multiplicity.
 
 ## Reading the coverage flag
@@ -222,20 +224,22 @@ uses the threshold cross section and counts on the ionizing side.
 | `blue_only` | All $\lambda\leq E$ | The ionizing-side attenuation is included, with no red-side comparison. |
 | `None` | The continuum is off, or no candidate is available | The flag is inapplicable. A skipped run has no candidate row. |
 
-`result.n_lls_edges_bracketed` gives the number of actually evaluated M1
-grid points with `both_sides`. Divide by `result.n_evaluated` for the sampled
-coverage fraction. Masked pixels, zero-weight pixels and padding do not count.
+`result.n_lls_edges_bracketed` counts `both_sides` grid points in the **M1
+evidence integral**. Divide by `result.n_evaluated` for that sample's coverage
+fraction. Adaptive FILTER ordinarily uses the screening prefix for this count.
+Additional M1 proposals used only for candidate selection lie outside it. Masked pixels, zero-weight pixels and padding do not count.
 The flag records geometry. It imposes no redshift cut or S/N threshold.
 The per-candidate flag and per-spectrum count are available on the Python
-`Result`. An exported catalogue from a run with the switch on records
-`stobbe-hi-1s-v2` in its `GPDLF_EXPERIMENTAL` run field. The enabled
+`Result`. With the switch enabled, extended FITS and structured JSON record
+`stobbe-hi-1s-v2` in the `GPDLF_EXPERIMENTAL` run field. The strict legacy
+FITS layout omits that field. The enabled
 configuration digest includes the profile version. Earlier `stobbe-hi-1s-v1`
 results used the 911.7641 Å edge.
 
-For a single absorber, attach a full-grid fit to a FILTER result with
-`screened.refined(full_result=exact)`. A scalar-only continuum refinement
-also accepts the exact run's evidence fields with `provenance=exact.provenance`.
-The two stages must identify the same spectrum, assets and continuum calibration.
+After screening, attach the matching full-grid fit with
+`screened.refined(full_result=exact)`. This also works for multiple absorbers,
+where the exact ladder is required. See
+{meth}`~gp_dla_finder.finder.Result.refined` for input checks.
 
 ## Two SDSS DR16 sightlines
 

@@ -8,10 +8,10 @@ Its length varies with the run. The JSON product records the model-level
 quantities alongside the individual absorbers:
 
 * every model's log evidence, log prior and posterior;
-* whether each rung was **evaluated at all**, and which was selected;
+* whether each rung produced finite evidence and which was selected;
 * which absorber candidate belongs to which model -- taken from the candidate
   itself, not inferred from its position in the list;
-* the run provenance, unchanged from the FITS run record.
+* the run provenance from the in-memory catalogue.
 
 JSON works here because the structured result is small -- one object per
 spectrum, not per pixel -- and it needs no dependency beyond the standard
@@ -25,16 +25,17 @@ The output is **strict RFC 8259**: every non-finite number is written as
 value cannot silently reintroduce a bare ``NaN`` or ``Infinity`` literal. Any
 JSON parser reads these files, not only Python's.
 
-``null`` on its own would lose something, so it does not carry the meaning
-alone. Each model states whether it ran:
+The Finder sets ``evaluated`` from the finiteness of the log evidence.
+A false flag can mean early stopping skipped this model or that no usable
+samples remained. Both have zero weight in the finite-model normalisation.
+A finite model can also round to zero posterior probability.
 
 .. code-block:: text
 
-    evaluated = false, posterior = null   # the rung was never evaluated
-    evaluated = true,  posterior = 0.0    # evaluated, and its posterior is zero
+    evaluated = false, log_evidence = null,  posterior = 0.0
+    evaluated = true,  log_evidence = -950.0, posterior = 0.0
 
-That is the distinction the ladder exists to record, and ``evaluated`` is what
-records it. A ``null`` says only "no number here".
+An externally supplied non-finite posterior is also serialised as ``null``.
 """
 
 from __future__ import annotations
@@ -150,7 +151,7 @@ def structured_payload(catalogue: Catalogue) -> dict:
                 "model_label": f"M{absorber.model_index}",
                 "z_dla": _json_number(absorber.z_dla),
                 "nhi": _json_number(absorber.nhi),
-                # NaN until a validated estimator supplies one, so null here.
+                # DESI FILTER may supply local M1 RMS widths. Missing widths are null.
                 "z_dla_err": _json_number(absorber.z_dla_err),
                 "nhi_err": _json_number(absorber.nhi_err),
                 "p_dla": _json_number(absorber.p_dla),
