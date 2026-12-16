@@ -307,7 +307,7 @@ def test_the_page_names_only_assets_that_exist():
     # Names the page invents on purpose, as things the reader would create.
     invented = {"my_dla_only_50000", "custom-boss-fast", "desi_y3_fast"}
     # Result-provenance keys, quoted the same way but not asset names.
-    provenance_keys = {"base_preset", "config_digest"}
+    provenance_keys = {"asset_digest", "base_preset", "config_digest"}
     invented |= provenance_keys
     for name in quoted - invented:
         assert name in known, f"the page names {name!r}, which does not exist"

@@ -381,7 +381,8 @@ result = finder.run(spectrum, targetid=1)
 
 print(result.provenance["preset"])  # custom-boss-fast
 print(result.provenance["base_preset"])  # desi_y3_fast
-print(result.provenance["config_digest"])  # what actually decides comparability
+print(result.provenance["config_digest"])  # normalized configuration settings
+print(result.provenance["asset_digest"])  # numerical model, grid and prior
 ```
 
 Naming the preset yourself is worth the extra line. `desi_y3_fast+modified` tells
