@@ -12,7 +12,7 @@
 #
 # Submit only through bin/submit.sh --kind voigt (it pins the Voigt checkout, sets SCRATCH, KIT_ROOT
 # and the task prolog, and checks the budget). The checkout under test is the submit directory.
-#   bin/submit.sh --kind voigt --script slurm/voigt_a100.sbatch --time H:MM:SS [--submit] -- single|node|packed
+#   bin/submit.sh --kind voigt --script slurm/voigt_a100.sbatch --time H:MM:SS [--submit] -- single|node|packed|host
 # Both modes start with the two gates, whose status is the job's exit status:
 #   tests       tests/test_torch_voigt.py with GPDLA_TEST_DEVICE=cuda
 #   parity      the frozen 11-target replay, a100 backend, --voigt-backend torch, batch 256
@@ -32,6 +32,7 @@
 #   packed-*    parity.voigt_benchmark in 64 simultaneous copies (one per core of the host CPU), one
 #               round per value of the CPU kernel's absorbers per call; NumPy is timed in every
 #               round under the same load. Then two more A100 cells at larger batches.
+# host: the two host-CPU cells of the node mode only (64 workers, NumPy and torch Voigt)
 # Later steps are skipped when the wall clock runs short. Every step's status and time is in runs.tsv.
 
 set -uo pipefail
@@ -132,6 +133,12 @@ packed)
     for batch in 1024 2048; do
         node_run "bench-a100-w4-b$batch" python -m parity.public_desi_benchmark --whole-node --backend a100 \
             --workers-per-gpu 4 --batch-size "$batch" --repeats 128 --voigt-backend torch --out "$OUT/bench-a100-w4-b$batch"
+    done
+    ;;
+host)
+    for voigt in torch numpy; do
+        node_run "bench-cpu-w64-$voigt" python -m parity.public_desi_benchmark --whole-node --backend torch-cpu \
+            --workers 64 --batch-size 128 --repeats 32 --voigt-backend "$voigt" --out "$OUT/bench-cpu-w64-$voigt"
     done
     ;;
 *) echo "unknown mode $mode" >&2; exit 2 ;;
