@@ -128,3 +128,83 @@ def test_fresh_estimator_uses_the_full_prior_and_counts_each_pair_once(pilot):
     # Known term 2 plus sampled term 3 with inclusion 1/2, on a three-pair grid.
     actual = log_estimate(np.log([2.0, 3.0]), np.array([1.0, 0.5]), 3)
     assert actual == pytest.approx(np.log(8.0 / 3.0))
+
+
+def test_factorial_cutoffs_preserve_the_ranking_and_seed_budget(pilot):
+    _, grid = pilot
+    import factorial_pilot as fp
+
+    assert len({fp.STREAMS[name] for name in fp.ARMS}) == 4
+    for arms in fp.factorial_designs(grid).values():
+        for small, large in (("H3-B", "H3-B8"), ("H4", "H4-B8")):
+            first, second = arms[small], arms[large]
+            np.testing.assert_array_equal(first.rank, second.rank)
+            np.testing.assert_array_equal(arms["H3-B"].weights, second.weights)
+            assert np.isin(first.fixed, second.fixed).all()
+            assert first.fixed.size == 256 and second.fixed.size == 512
+            for arm in (first, second):
+                assert np.all((arm.rho > 0) & (arm.rho <= 1))
+                np.testing.assert_allclose(arm.rho.sum(), 1024)
+
+
+def test_factorial_selection_checks_cached_inputs_before_scoring(pilot, monkeypatch):
+    import factorial_pilot as fp
+
+    monkeypatch.setattr(fp, "REPEATS", 1)
+    monkeypatch.setattr(fp, "SEEDS", 2)
+    grid = fp.PilotGrid(flux_seeds=[[6063, g, 0] for g in range(2)])
+    # No log2 key is available. Live scoring also fails under this fixture.
+    cache = dict(
+        fluxes=grid.fluxes[:, None],
+        log1=grid.log_one[:, None],
+        left=grid.left,
+        right=grid.right,
+    )
+    ids, rho, ranks = fp.select(cache)
+    assert ids.shape == (2, 4, 1, 2, 1024)
+    for g, m, r, s in np.ndindex(ids.shape[:-1]):
+        draw = ids[g, m, r, s]
+        assert np.unique(draw).size == 1024
+        fixed = np.flatnonzero(ranks[g, m, r] <= (4 if m % 2 == 0 else 8))
+        np.testing.assert_array_equal(draw[: fixed.size], fixed)
+        np.testing.assert_array_equal(rho[g, m, r, fixed], 1)
+    cache["fluxes"] = cache["fluxes"][::-1]
+    with pytest.raises(AssertionError):
+        fp.select(cache)
+
+
+def test_factorial_errors_peak_and_odds_use_different_scales(pilot):
+    import factorial_pilot as fp
+
+    # Exact Z2 = 4, Z1 = 1.1 and prior ratio 1/4. Only the second draw
+    # reverses M1/M2, despite both estimates sharing the certain pair.
+    log2 = np.log([[[2.0, 1.0, 9.0]]])
+    ids = np.array([[[[[0, 1], [0, 2]]]]])
+    rho = np.array([[[[1.0, 0.75, 0.25]]]])
+    ranks = np.array([[[[1, 2, 3]]]])
+    data = fp.evaluate(np.log([[[1.1]]]), log2, ids, rho, ranks)
+    expected = np.log(np.array([2 + 1 / 0.75, 2 + 9 / 0.25]) / 12)
+    np.testing.assert_allclose(data["errors"].ravel(), expected)
+    np.testing.assert_array_equal(data["flips"].ravel(), [False, True])
+    np.testing.assert_array_equal(data["peak_hits"].ravel(), [False, True])
+    np.testing.assert_array_equal(data["drawn_peak"].ravel(), [0, 2])
+    assert data["peak_rank"].item() == 3
+    assert data["peak_share"].item() == pytest.approx(0.75)
+    assert data["peak_rho"].item() == pytest.approx(0.25)
+    with pytest.raises(ValueError, match="complete finite"):
+        fp.evaluate(np.log([[[1.1]]]), log2[:, :, :2], ids, rho, ranks)
+
+
+def test_factorial_signed_errors_and_strict_thresholds(pilot):
+    import factorial_pilot as fp
+
+    e = np.array([[-2.0, -0.25], [0.25, 1.0]])
+    flips = np.array([[True, False], [True, True]])
+    stats = fp.metrics(e, flips, np.array([[0.1], [-0.1]]))
+    assert stats["mean_signed"] == -0.25
+    assert stats["p99_abs"] == pytest.approx(1.97)
+    assert stats["over_025"] == 2
+    assert stats["below_minus_1"] == 1
+    assert stats["above_plus_1"] == 0
+    assert stats["m1_to_m2"] == 2
+    assert stats["m2_to_m1"] == 1

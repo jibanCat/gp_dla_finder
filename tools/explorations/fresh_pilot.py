@@ -19,9 +19,9 @@ ARM_ID = {"control": 0, **{name: STREAMS[name] for name in ARMS[1:]}}
 SHAPE = (len(SPECTRA), len(ARMS), REPEATS)
 
 
-def log_estimate(scores, rho, size):
+def log_estimate(scores, rho, size, *, axis=None):
     """The fixed pairs have inclusion one. Each selected likelihood enters once."""
-    return logsumexp(scores - np.log(rho)) - np.log(size)
+    return logsumexp(scores - np.log(rho), axis=axis) - np.log(size)
 
 
 def confirm_fixed(cache):

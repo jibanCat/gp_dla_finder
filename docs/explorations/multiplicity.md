@@ -500,3 +500,119 @@ likelihoods, pair indices, selected IDs and inclusion probabilities.
 The fresh oracle batches 64 fluxes per convolved profile. The proposals
 also score the entire toy grid. These costs limit what can be inferred
 about speed on a continuous search.
+
+## Does the GP ranking control large errors at eight blocks?
+
+**H4-B8 is the candidate to validate independently.** On the same 32 close
+spectra, H3-B8 exceeded 0.25 nat in 113 of 8,192 draws. All 113 errors were
+positive and 23 exceeded 1 nat. H4-B8 had no observed exceedances, with a
+maximum absolute error of 0.21335 nat. Both agreed with the exact M1/M2
+ordering throughout. The repeated draws characterize integration noise on
+these spectra. Only two absorber configurations were injected.
+[Approved design and equations](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7741856544)
+
+**What varies.** Cross two rankings of the product of individually broadened
+templates with two cutoffs. The product score uses the mean continuum and
+pixel noise. The GP score also marginalizes the rank-one continuum, including
+the covariance determinant. Each redshift pair spans 64 column combinations.
+Complete four blocks (256 pairs) or eight (512 pairs), then sample 768 or
+512 distinct remaining pairs with the same H1 rule. The first-order
+inclusion probabilities are recomputed on each complement. The tie break,
+M1 proposal inputs, uniform prior over 27,840 unordered pairs and normalized
+likelihood with one joint convolution of the intrinsic product stay fixed.
+
+**Close pairs.** Each row pools 256 independent integration seeds on each of
+32 fixed spectra. Signed errors are estimated minus exact log evidence in
+nats. The mean estimates log bias on this panel. P90 and P99 use linear
+interpolation of absolute errors. Counts use strict absolute thresholds.
+A reversal compares estimated with exact posterior odds, including count
+priors, and is shown by direction from exact to estimated.
+
+| Method | Mean | P90 | P99 | Min | Max | >0.25 | >1 | M1 to M2 | M2 to M1 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| H3-B | −0.068212 | 0.56697 | 1.24609 | −1.43841 | +2.17772 | 2,506 | 229 | 121 | 203 |
+| H3-B8 | −0.009076 | 0.12412 | 0.34967 | −0.19450 | +2.26188 | 113 | 23 | 0 | 0 |
+| H4 | −0.012319 | 0.20423 | 0.44738 | −0.42377 | +1.59347 | 489 | 7 | 98 | 150 |
+| **H4-B8** | **−0.000168** | **0.01644** | **0.05472** | **−0.02706** | **+0.21335** | **0** | **0** | **0** | **0** |
+
+At either cutoff, changing to the GP ranking lowered P99. At either ranking,
+eight blocks lowered P99. The largest product error actually grew when
+moving from four to eight blocks. Increasing the cutoff leaves fewer slots
+for the remaining pairs. In the separated group every method stayed within
+0.25 nat and preserved the ordering for all 8,192 draws. The largest
+absolute error across the separated group was 0.003595 nat.
+
+![Signed log errors and absolute percentiles for the four designs in both geometries.](../_static/figures/factorial-tails.png)
+
+**Where the failures occur.** Sightline IDs start at zero within each
+geometry. For the original H3-B8 outlier on close sightline 12, 44 of 256
+replays exceeded 0.25 nat, including three above 1 nat. The earlier H4
+outliers on 14 and 15 had 57 and 54 exceedances respectively. H4-B8 had
+zero on each. The four-block methods reversed the ordering only on 7, 17
+and 22. On 17 the exact M2-over-M1 log odds were −0.02910 nat. H4 reversed
+98 times despite every error staying within 0.25 nat. The largest H4-B8
+error there was +0.02754 nat, close to the decision boundary.
+
+![Counts of errors above each threshold and reversals by close sightline and method.](../_static/figures/factorial-sightlines.png)
+
+**Why the tail changed.** For an included pair divide its exact share of
+the likelihood sum by its first-order inclusion probability. This gives
+its contribution as a fraction of the entire exact evidence. Each pair's
+expected contribution equals its true share. Taking the logarithm can
+produce negative mean error by concavity, even when every large error is
+positive. A finite sample mean can have either sign.
+
+In all 23 H3-B8 draws above 1 nat, the largest selected contribution came
+from a pair in a block that H4-B8 sums completely. These eight combinations
+account for the observed maxima within those draws. Several contributions
+can add up to an extreme error. The rankings were frozen before scoring.
+
+| Close ID | Pair ID | Product rank | GP rank | H3-B8 inclusion | Draws as largest term above 1 nat |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 15203 | 9 | 4 | 3.5359% | 2 |
+| 11 | 13745 | 16 | 6 | 0.7316% | 2 |
+| 11 | 13746 | 16 | 6 | 0.7316% | 3 |
+| 12 | 13578 | 9 | 2 | 0.8434% | 3 |
+| 22 | 13565 | 11 | 6 | 0.9229% | 5 |
+| 22 | 15202 | 9 | 4 | 1.0897% | 2 |
+| 22 | 15203 | 9 | 4 | 0.8324% | 3 |
+| 31 | 11844 | 9 | 7 | 1.0253% | 3 |
+
+On 22, pair 15203 carried 7.2710% of the exact sum. Moving from four to eight
+product blocks reduced its inclusion from 1.2164% to 0.8324%. Its contribution
+when selected rose from 5.98 to 8.74 times the entire evidence. The GP score
+ranked that block fourth. On 11, the GP score placed pair 13745 in block six,
+where only the larger GP cutoff guaranteed inclusion. A residual risk remains
+on 23. H4-B8 ranked pair 13746 ninth. Its share was 0.1822% and its inclusion
+0.7538%. Both hits produced errors above +0.21 nat.
+
+**What to test next.** Freeze H4-B8 and H3-B8 for an independent holdout
+with new injection geometries and noise. Retain every spectrum, including
+close odds. Report conditional tails and reversals as well as pooled
+errors. Repeated seeds on one flux cannot establish a population failure
+rate. Keep the cutoff fixed for this validation. If new failures concentrate
+just outside it, consider choosing the cutoff using only pre-draw proxy
+information, with a protected complement budget and recomputed positive
+inclusions. No adaptive rule was fitted here.
+
+**Reproduction.** Supply the earlier `fresh_pilot.py --save-fresh fresh.npz`
+archive. Without that file, rebuild it using the preceding experiment first.
+Only rebuilding the reference requires exact likelihoods. The factorial
+replay freezes 65,536 sets of 1,024 IDs before opening the saved M2 table.
+Its 67,108,864 selected-pair lookups cost zero new exact M2 calls. Individual
+seeds use `[6065, g, arm_id, r, s]` with geometry 0 or 1, arm IDs 5, 6, 7
+and 9 in table order, sightline 0 through 31, and seed 0 through 255.
+Each proposal still scans the full toy grid. Measure setup separately
+before drawing conclusions about continuous search speed.
+
+```bash
+python tools/explorations/factorial_pilot.py fresh.npz factorial.npz --csv counts.csv
+python tools/explorations/plot_factorial_pilot.py factorial.npz docs/_static/figures
+```
+
+[Per-sightline diagnostics (CSV)](../_static/factorial-sightlines.csv)
+include counts out of 256 for both geometries. The two signed 1-nat columns
+sum to the absolute exceedance count. The `peak_*` columns describe the
+largest possible individual inverse-inclusion term across the grid, even
+if that pair was never selected. The NPZ additionally records the largest
+selected pair ID per draw under `drawn_peak`.
