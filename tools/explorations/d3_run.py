@@ -13,7 +13,7 @@ from time import perf_counter, process_time
 import d3
 import numpy as np
 import scipy
-from d3_pilots import FLUX_SHA256, digest, make_score, pilot
+from d3_pilots import FLUX_SHA256, ORIGINAL_DRAWS_SHA256, digest, make_score, pilot
 
 THREADS = (
     "OMP_NUM_THREADS",
@@ -66,6 +66,8 @@ def proposal(root, score, index, metadata):
     metadata.update(info)
     bounds = score.bounds
     try:
+        if index == 0 and info["draws_sha256"] != ORIGINAL_DRAWS_SHA256:
+            raise ValueError("Original pilot draws differ from the archived baseline")
         means, scales = d3.freeze(draws, bounds)
     except Exception:
         np.savez(root / f"p{index}.npz", draws=draws, bounds=bounds)

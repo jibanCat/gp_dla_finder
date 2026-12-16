@@ -1,6 +1,9 @@
 """Local invariants for D3. No spectra or archived results are needed."""
 
+from types import SimpleNamespace
+
 import d3
+import d3_run
 import numpy as np
 import pytest
 
@@ -97,3 +100,18 @@ def test_per_batch_limits(n):
     row["lower"]["ess"] -= 1
     row["upper"]["top10"] += 1e-5
     assert d3.failures(row) == ["lower.ess", "upper.top10"]
+
+
+def test_mismatched_replay_retains_draws_but_cannot_be_used(tmp_path, monkeypatch):
+    draws = np.ones((4, 3, 4))
+    score = SimpleNamespace(bounds=np.tile([0, 1], (4, 1)))
+    monkeypatch.setattr(
+        d3_run, "pilot", lambda *_: (draws, {"draws_sha256": "mismatch"})
+    )
+    meta = {}
+    with pytest.raises(ValueError, match="archived baseline"):
+        d3_run.proposal(tmp_path, score, 0, meta)
+    assert meta["draws_sha256"] == "mismatch"
+    with np.load(tmp_path / "p0.npz") as saved:
+        assert set(saved.files) == {"draws", "bounds"}
+        np.testing.assert_array_equal(saved["draws"], draws)

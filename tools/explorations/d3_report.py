@@ -75,7 +75,9 @@ def export(rows, path):
     ]
     extra = set().union(*(r.keys() for r in flat)) - set(fields)
     with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields + sorted(extra))
+        writer = csv.DictWriter(
+            stream, fieldnames=fields + sorted(extra), lineterminator="\n"
+        )
         writer.writeheader()
         writer.writerows(flat)
 
@@ -207,6 +209,101 @@ def weights(rows, decision, path):
     finish(fig, path)
 
 
+def intervals(rows, ranges, path):
+    """Draw the registered marginal limits alongside the raw red-side Q16."""
+    fig, (ax, points) = plt.subplots(1, 2, figsize=(11.8, 5.7))
+    fig.subplots_adjust(left=0.14, right=0.97, top=0.735, bottom=0.23, wspace=0.47)
+    fig.text(
+        0.045, 0.903, "Stability of the marginal intervals", size=19, weight="bold"
+    )
+    fig.text(
+        0.045,
+        0.829,
+        "All twelve batches   ·   Split at red absorber z = 3.25   ·   "
+        "One point per batch in the right panel.",
+        size=10,
+        color=GRAY,
+    )
+    ax.set_xlim(-0.5, 2.5)
+    ax.set_ylim(3.5, -0.5)
+    for j, values in enumerate(ranges):
+        for k, v in enumerate(values):
+            bad = v > 0.1
+            ax.add_patch(
+                plt.Rectangle(
+                    (k - 0.49, j - 0.49),
+                    0.98,
+                    0.98,
+                    facecolor="#f9e0d6" if bad else "#e5f1f4",
+                )
+            )
+            ax.text(
+                k,
+                j,
+                f"{v:.2%}",
+                ha="center",
+                va="center",
+                weight="bold",
+                color=ORANGE if bad else BLUE,
+                size=11,
+            )
+    ax.set_xticks(range(3), ["16th", "50th", "84th"])
+    ax.set_yticks(range(4), ["Blue z", "Blue log N", "Red z", "Red log N"])
+    ax.set_xlabel("Marginal percentile", labelpad=8)
+    ax.tick_params(length=0, pad=7)
+    ax.spines[:].set_visible(False)
+    ax.set_title("Range relative to interval width", loc="left", pad=12, weight="bold")
+    points.set_title(
+        "Redshift of the red absorber at Q16", loc="left", pad=12, weight="bold"
+    )
+    for i in range(2):
+        for n in BUDGETS:
+            group = [r for r in rows if r["index"] == i and r["n"] == n]
+            color = BLUE if i == 0 else "#644599"
+            points.scatter(
+                [r["probability"][0] for r in group],
+                [r["quantiles"][2][0] for r in group],
+                marker="o" if i == 0 else "s",
+                edgecolor=color,
+                facecolor=color if n == 32768 else "none",
+                linewidths=1.5,
+                s=61,
+                label=f"P{i}    {n:,}",
+                zorder=3,
+            )
+    points.xaxis.set_major_formatter(PercentFormatter(1, decimals=1))
+    points.xaxis.set_major_locator(MaxNLocator(nbins=5))
+    points.ticklabel_format(axis="y", useOffset=False, style="plain")
+    points.set_xlabel("Lower-side probability", labelpad=8)
+    points.grid(alpha=0.23)
+    points.spines[["right", "top"]].set_visible(False)
+    points.legend(
+        loc="lower left",
+        fontsize=8.2,
+        frameon=True,
+        edgecolor="none",
+        framealpha=0.9,
+        handletextpad=0.25,
+    )
+    fig.text(
+        0.045,
+        0.088,
+        "The limit is 10% of each coordinate’s narrowest "
+        "central 68% width. Orange marks a breach.",
+        size=10,
+        weight="bold",
+    )
+    fig.text(
+        0.045,
+        0.04,
+        "The two axes on the right summarize the same draws. "
+        "The pattern is descriptive, without an independent reference.",
+        size=9,
+        color=GRAY,
+    )
+    finish(fig, path)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("run_directory", type=Path)
@@ -216,6 +313,8 @@ def main():
     export(rows, root / "d3-batches.csv")
     probability(rows, summary["decision"], root / "d3-probability.png")
     weights(rows, summary["decision"], root / "d3-weights.png")
+    if "relative_ranges" in summary and all(r["valid"] for r in rows):
+        intervals(rows, summary["relative_ranges"], root / "d3-quantiles.png")
 
 
 if __name__ == "__main__":

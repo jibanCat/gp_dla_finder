@@ -100,6 +100,4 @@ def pilot(score: fit.Score, index: int) -> tuple[np.ndarray, dict]:
         calls=score.calls - calls,
         draws_sha256=digest(draws),
     )
-    if index == 0 and data["draws_sha256"] != ORIGINAL_DRAWS_SHA256:
-        raise ValueError("Original pilot draws differ from the archived baseline")
     return draws, data
