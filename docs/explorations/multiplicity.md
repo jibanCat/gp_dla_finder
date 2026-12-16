@@ -657,3 +657,104 @@ by sightline and cell. Trace every error exceeding 1 nat and every reversal.
 If the methods trade off across cells, retain both for PI review. Only the
 128 spectra provide independent tests of new injections. Report timings
 separately from the exact pair budget.
+
+## Does the ranking transfer when positions and column contrast change?
+
+[Both methods and all random streams were frozen](https://github.com/jibanCat/gp_dla_finder/commit/ea876e55485d1265ab1c5b47579c54ebc71dc020)
+before generating the 128 independent spectra. H4-B8 met the primary
+criterion in all four cells. H3-B8 failed both close cells. For each row,
+the mean is signed, the percentiles and thresholds use absolute log-evidence
+error in nats and the reversal counts compare the estimated and exact
+M1/M2 ordering. Each row pools **32 sightlines** with 256 integration
+seeds each. The integration seeds measure conditional variability.
+
+| Geometry | Ranking | Mean | P90 | P99 | >0.25 | >1 | M1 to M2 | M2 to M1 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Close comparable | H3-B8 | −0.13909 | 0.60229 | 2.49029 | 2,536 | 528 | 65 | 103 |
+| Close comparable | H4-B8 | −0.00757 | 0.09779 | 0.46262 | 158 | 12 | 8 | 0 |
+| Close unequal | H3-B8 | −0.11269 | 0.41743 | 3.00174 | 1,244 | 277 | 32 | 206 |
+| Close unequal | H4-B8 | −0.00109 | 0.02349 | 0.05991 | 28 | 0 | 6 | 0 |
+| Separated comparable | H3-B8 | +2.39e−9 | 7.33e−9 | 3.21e−6 | 0 | 0 | 0 | 0 |
+| Separated comparable | H4-B8 | +1.65e−10 | 4.34e−9 | 6.04e−7 | 0 | 0 | 0 | 0 |
+| Separated unequal | H3-B8 | −1.72e−10 | 4.56e−11 | 5.11e−8 | 0 | 0 | 0 | 0 |
+| Separated unequal | H4-B8 | +5.12e−13 | 1.27e−11 | 9.57e−11 | 0 | 0 | 0 | 0 |
+
+![Signed ranges, absolute percentiles, exceedance counts and ordering reversals in the four holdout cells.](../_static/figures/holdout-tails.png)
+
+**Which pairs matter?** On close unequal sightline 13, pair 16304 carries
+45.82% of the evidence. Its product block ranks tenth. With 0.710% inclusion
+it can contribute 64.58 times the entire exact evidence in one draw.
+The signed errors range from −3.002 to +4.178. GP ranking puts that block
+first, so the pair always contributes its exact share.
+
+**Where does the GP ranking still fail?** All 186 H4-B8 errors outside
+the tolerance were positive. All 12 above 1 nat came from close comparable
+sightlines 10, 14, 16 and 28. The largest selected term came from block
+9 ten times and block 10 twice. On sightline 16, seed 160, pair 21596
+carries 2.674% with 0.6855% inclusion. Its weighted term is 3.901 times the
+exact evidence. The +1.585 nat error still leaves the exact M1 lead of
+1.942 nats intact. The 14 reversals instead occur on comparable 4 and 6
+and unequal 2 and 11, all close. Three involve a largest term from rank
+15. Even the pooled gate can hide conditional failures. Close comparable
+sightline 2 has H4-B8 P90 of 0.363 nat with 27 exceedances in 256 draws.
+
+![Each close sightline with its exact log odds and separate counts of large errors and reversals.](../_static/figures/holdout-sightlines.png)
+
+[Per-sightline CSV](../_static/holdout-sightlines.csv) has 256 rows,
+one for each sightline and method. Peak fields refer to the largest
+possible inverse-inclusion contribution, including unsampled pairs.
+[Event CSV](../_static/holdout-events.csv) has one row per draw with
+absolute error above 1 nat or a reversal, counting overlaps once.
+Each of the 1,168 rows records the largest weighted contribution drawn
+and the largest exact share missed, with both designs' block ranks
+and inclusion probabilities. Shares and probabilities are fractions.
+Sightline, seed and pair IDs start at zero, block ranks at one.
+
+### Cost, checks and interpretation
+
+The shared oracle evaluated 3,563,520 exact M2 scores in 1.148 s by
+reusing each convolved profile across all fluxes. The two methods replayed
+67,108,864 selected IDs at 1,024 distinct pairs per draw. An independent
+reconstruction matched all IDs and reversals and reproduced every signed
+error within 2.1e−12 nat. The 512 additional dense Cholesky checks agreed
+within 6.83e−13 nat. The audit shares atomic profiles and the instrumental
+kernel with the simulator.
+
+On one single-threaded arm64 run, shared simulation, templates and M0/M1
+took 40.7 ms, and shared block and product preprocessing took 9.0 ms.
+Medians per sightline were 2.008 ms for common H1 weights, then 0.593 ms
+for product ranking and allocation or 17.482 ms for GP ranking and
+allocation. Median total construction times calculated per sightline were
+2.589 and 19.480 ms respectively. Median sampling times per draw, including
+checks, were 0.470 and 0.477 ms. Timings exclude disk I/O from the timed
+sections. The batched oracle timing cannot predict online latency.
+
+For scale, the separate NumPy M1 benchmark below used 1,105 usable pixels,
+a trained rank-30 model and synthetic flux. The median low-rank density
+component took 0.189 ms per call and the Voigt component took 0.041 ms.
+Both proposal designs still construct a dense pair table. H4-B8 also
+scores 27,840 proxy profiles with a rank-one GP. Evaluating a realistic
+GP for each candidate could dominate the saved exact calls. At eight
+columns per absorber a complete redshift triple costs 512 evaluations
+and a quadruple costs 4,096. The finite grid is a validation tool.
+
+**PI checkpoint.** Retain H4-B8 as the fixed reference. The concentration
+of large errors just outside the cutoff motivates a future comparison of
+fixed and adaptive coverage. Any new rule needs its own mathematical
+review and independent spectra. These targeted injections do not measure
+prior-predictive calibration or catalogue accuracy.
+
+### Reproduce the holdout
+
+Use the package with its `plot` extra. The run used Python 3.12.16,
+NumPy 2.2.6, SciPy 1.18.1 and single-threaded OpenBLAS. Use a new output
+directory on the first run. Use `--replay` with the first command to reuse
+existing selection and oracle archives. Timings remain in `selected.npz`.
+
+```bash
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
+python -W error::RuntimeWarning tools/explorations/holdout_pilot.py holdout
+python tools/explorations/check_holdout.py holdout/selected.npz holdout/oracle.npy
+python tools/explorations/plot_holdout_pilot.py holdout/summary.npz docs/_static/figures
+python tools/benchmark.py --backend numpy --samples 10000 --repeats 5 --component-repeats 200
+```

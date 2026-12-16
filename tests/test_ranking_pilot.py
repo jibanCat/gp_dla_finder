@@ -227,3 +227,62 @@ def test_holdout_uses_the_frozen_eight_block_rules(pilot):
             np.testing.assert_array_equal(arm.rho, expected.rho)
             seed = [98, i, hp.STREAMS[name]]
             np.testing.assert_array_equal(arm.draw(seed), expected.draw(seed))
+
+
+def test_holdout_event_union_and_pair_attribution(pilot):
+    from holdout_pilot import event_rows
+
+    # One overlap, a reversal alone and a large error alone. Neither boundary
+    # (+1 or -1) is a large error. Axes are cell, arm, sightline and seed.
+    errors = np.array([[[1.5, -1.0], [0.0, 1.0]], [[0.4, 0.0], [0.0, -1.3]]])[None]
+    odds = np.array([[-0.3, 2.0]])
+    margins = odds[:, None, :, None]
+    results = {
+        "errors": errors,
+        "log_odds": odds,
+        "flips": (margins > 0) != (margins + errors > 0),
+        "drawn_peak": np.broadcast_to(
+            np.array([2, 1])[None, :, None, None], errors.shape
+        ),
+    }
+    # Both arms draw the exact peak (0), but their largest weighted terms
+    # differ and each arm misses the other arm's largest weighted term.
+    ids = np.broadcast_to(
+        np.array([[0, 2], [0, 1]])[None, :, None, None], (*errors.shape, 2)
+    )
+    log2 = np.log([[[4, 3, 2, 1], [4, 3, 2, 1]]])
+    rho = np.repeat(np.array([[[[1, 0.5, 0.2, 0.3]], [[1, 0.4, 0.3, 0.3]]]]), 2, axis=2)
+    ranks = np.repeat(np.array([[[[1, 9, 11, 10]], [[1, 12, 9, 11]]]]), 2, axis=2)
+
+    events = list(event_rows(results, log2, ids, rho, ranks))
+    assert [(e["arm"], e["sightline"], e["seed"], e["reversal"]) for e in events] == [
+        ("H3-B8", 0, 0, 1),
+        ("H4-B8", 0, 0, 1),
+        ("H4-B8", 1, 1, 0),
+    ]
+    assert events[-1]["error"] == -1.3
+    assert events[-1]["log_odds"] == 2.0
+    for event, drawn, missed in ((events[0], 2, 1), (events[1], 1, 2)):
+        for prefix, pair in (("drawn", drawn), ("missed", missed)):
+            assert event[f"{prefix}_id"] == pair
+            assert event[f"{prefix}_share"] == pytest.approx([0.4, 0.3, 0.2, 0.1][pair])
+            for j, arm in enumerate(("product", "gp")):
+                assert event[f"{prefix}_{arm}_rank"] == ranks[0, j, 0, pair]
+                assert event[f"{prefix}_{arm}_rho"] == rho[0, j, 0, pair]
+
+
+def test_dense_holdout_scores_match_normalized_bivariate_gaussian(pilot):
+    from check_holdout import dense_scores
+
+    transmission = np.array([1.0, 0.5])
+    mean = (0.93 + 0.04 * np.cos(3)) * transmission
+    residuals = np.array([[0.0, 0.0], [0.1, 0.2], [0.1, -0.2]])
+    # Closed-form determinant and inverse for attenuated modes 0.05 and 0.075.
+    a, b = 0.19**2 + 0.05**2, 0.19**2 + 0.075**2
+    c = 0.05 * 0.075
+    det = a * b - c**2
+    x, y = residuals.T
+    quadratic = (b * x**2 - 2 * c * x * y + a * y**2) / det
+    expected = -np.log(2 * np.pi) - 0.5 * (np.log(det) + quadratic)
+    actual = dense_scores(mean + residuals, transmission)
+    np.testing.assert_allclose(actual, expected, atol=1e-12, rtol=0)
