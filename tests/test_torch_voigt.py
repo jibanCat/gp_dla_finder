@@ -174,7 +174,13 @@ def _torch_config(**overrides):
 @pytest.mark.parametrize("joint", [False, True])
 @pytest.mark.parametrize("absorbers", [1, 2, 4])
 def test_batched_profiles_equal_the_host_composition(joint, absorbers):
-    """One call builds what ``multi_absorber_transmission`` builds row by row."""
+    """One call builds what ``multi_absorber_transmission`` builds row by row.
+
+    The batch is shaped like a resampled rung: the first absorber of every
+    sample is distinct, the partners repeat a few strong ones. That exercises
+    the gathering of distinct absorbers, and 70 samples need more than one
+    kernel call on the CPU.
+    """
     from gp_dla_finder import load_model
     from gp_dla_finder.gp.spectrum import prepare_spectrum
     from synthetic import make_spectrum
@@ -182,8 +188,11 @@ def test_batched_profiles_equal_the_host_composition(joint, absorbers):
     config = _torch_config()
     prepared = prepare_spectrum(make_spectrum(), load_model(), config)
     rng = np.random.default_rng(5)
-    redshifts = rng.uniform(2.05, 2.55, (absorbers, 9))
-    nhis = 10.0 ** rng.uniform(17.2, 22.5, (absorbers, 9))
+    redshifts = rng.uniform(2.05, 2.55, (absorbers, 70))
+    nhis = 10.0 ** rng.uniform(17.2, 22.5, (absorbers, 70))
+    partners = rng.integers(0, 5, (absorbers - 1, 70))
+    redshifts[1:] = np.take_along_axis(redshifts[1:], partners, axis=1)
+    nhis[1:] = np.take_along_axis(nhis[1:], partners, axis=1)
 
     actual = prepare_absorber_profiles(prepared, config, joint=joint)(redshifts, nhis)
     assert actual.dtype == torch.float64 and actual.device.type == DEVICE
