@@ -1,10 +1,8 @@
 # API reference
 
 :::{warning}
-The public API may change in subsequent releases. `Finder()` compares M0 and M1.
-The experimental full-grid and adaptive FILTER paths can search through M4.
-The historical DESI comparison explicitly selects legacy broadening, lines only,
-and FILTER. See {doc}`filter`.
+The public API may change in subsequent releases. For worked examples see
+{doc}`tutorial` and {doc}`filter`.
 :::
 
 ## Finder and results
@@ -45,6 +43,17 @@ and FILTER. See {doc}`filter`.
 
 .. automodule:: gp_dla_finder.gp.likelihood
    :members: log_mvnpdf_low_rank, effective_optical_depth
+```
+
+## Multi-absorber evidence
+
+```{eval-rst}
+.. automodule:: gp_dla_finder.multi
+   :members: ModelLadder
+
+The following helper implements the historical DESI width convention.
+
+.. autofunction:: gp_dla_finder.multi.desi_local_rms
 ```
 
 ## Priors, grids and models

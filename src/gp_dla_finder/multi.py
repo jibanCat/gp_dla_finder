@@ -37,6 +37,19 @@ one row of indices drawn using the preceding stage's scores and keeps earlier
 partner rows aligned with the original grid columns. Under a fixed seed the
 sample indices can be checked directly against upstream. Population calibration
 of the resulting multiplicity probabilities remains a separate question.
+
+Adaptive FILTER
+---------------
+The prefix supplies the M1 evidence. Retained redshift neighbourhoods
+provide additional candidates for resampling and higher models. Their
+contribution is combined with the rejected region by prior mass. See
+:attr:`~gp_dla_finder.config.Config.evidence_mode` for the empty-region
+exception.
+
+Baseline stopping records the current evidence before testing for a
+decline from the preceding absorber model or a value below the
+prior-adjusted null. See the
+`upstream FILTER implementation <https://github.com/jibanCat/desi_gpy_dla_detection/blob/d5b306e6e2c8d89cdb38a6201b690557f2798f28/gpy_dla_detection/dla_gp.py#L708-L1082>`_.
 """
 
 from __future__ import annotations
@@ -382,7 +395,8 @@ def desi_local_rms(z, log_nhi, scores, selected_indices):
 
     run_bayes_select.process_single_spectrum passes the M1 sample scores to
     gpy_dla_detection.compute_1sigma_errors.compute_1sigma_errors_fast for
-    every winning multiplicity (desi_y3, d5b306e6). The windows are strict.
+    every winning multiplicity (desi_y3, d5b306e6). Each component uses M1
+    points strictly within 0.1 in redshift and 0.5 dex in log column density.
     These are descriptive, grid-dependent widths. Coverage as 68% confidence
     intervals has not been established.
     """

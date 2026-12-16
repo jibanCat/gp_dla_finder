@@ -61,10 +61,9 @@ Other invariants
 ----------------
 * **No sample arrays, ever.** Catalogue output is summary-only, enforced by an
   explicit field allowlist rather than by guessing from array shapes.
-* A FILTER-derived value may occupy an evidence field, but **only when it is
-  labelled**: every row carries ``GPDLF_EVIDENCE_MODE``, and constructing a row
-  without a valid label raises. Run-level labelling alone would be insufficient,
-  because one file can hold both modes.
+* Read the evidence mode on each completed spectrum in the extended product.
+  See :func:`gp_dla_finder.finder.results_to_catalogue` for the rules on
+  combining results.
 """
 
 from __future__ import annotations

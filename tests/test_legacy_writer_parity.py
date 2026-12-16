@@ -1,39 +1,9 @@
-"""The flat FITS catalogue, checked against the reference writer's semantics.
+"""Check the historical flat catalogue at the in-memory row boundary.
 
-PI ruling, increment 26: *"Add a controlled M2 catalogue comparison against the
-read-only legacy writer, or an exact table-level fixture derived from that trace
-when a direct call is impractical."*
-
-A direct call is impractical, and it is worth being precise about why.
-``dlasearch.py`` reads DESI coadd files through ``desispec.io.read_spectra``,
-needs a survey catalogue with BAL columns, and writes its table only after
-processing a whole file of spectra. None of that is available here, and none of
-it is the part under test.
-
-So this file splits the comparison:
-
-* the **definitions** of ``P_DLA``, ``P_NULL``, ``model_posteriors`` and the
-  DLA-model index set are taken by **calling the reference's own
-  ``BayesModelSelect``** with the package's ladder numbers. Live reference code,
-  not a transcription;
-* the **row loop** — which quantity lands in which column of which row — is
-  transcribed verbatim from ``dlasearch.py:602-628`` into
-  :func:`_reference_rows` below, because that loop cannot be reached without the
-  DESI stack. The transcription is short, and the source is quoted beside it.
-
-Both halves were traced from the legacy DESI catalogue writer.
-
-**No astropy here, deliberately.** These tests compare the rows the package
-builds against the reference's definitions; they stop at the ``Catalogue``. The
-separate question -- whether those rows survive the FITS round trip unchanged --
-is ``test_multi.py``, which needs astropy but no reference.
-
-The split is not cosmetic. The reference checkout and astropy live in different
-CI jobs: ``canonical-parity`` has the reference and no astropy,
-``catalogue-io`` has astropy and no reference. A test needing both skips in
-both, which is what happened when this module first imported astropy -- it ran
-on no machine but mine. Split this way, each half runs where its dependency is,
-and together they chain reference -> rows -> file.
+These tests call the reference ``BayesModelSelect`` and trace the row mapping
+in ``dlasearch.py`` without requiring Astropy. For an end-to-end comparison
+through the pinned upstream writer and FITS output, see
+``parity/test_desi_filter_catalogue.py`` in the catalogue-io job.
 """
 
 from __future__ import annotations

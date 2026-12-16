@@ -30,18 +30,8 @@ The method was introduced by Garnett et al. (2017) and extended by Ho et al.
   [2021](https://arxiv.org/abs/2103.10964)).
 
 :::{note}
-**The method, the reference code, and this package are not quite the same
-thing.**
-
-The papers describe the method. The reference implementation is the DESI
-production pipeline from which this package was ported. The supported package
-workflow compares the null and one-absorber models, and agrees bitwise with the
-reference on the generated spectra we tested. An opt-in M0/M1/M2 calculation is
-also available and is workable in a production workflow. Its statistical
-estimator is still experimental. It follows the reference on the cases we
-checked, but robust posterior inference, especially for close pairs, will need
-an advanced sampler. Where the package differs from the papers or reference
-code, we point it out explicitly.
+The papers motivate the model. The package follows the DESI reference on
+controlled inputs. See {doc}`caveats` for the limits of that comparison.
 :::
 
 ### The Bayesian model in equations
@@ -145,11 +135,11 @@ p(\mathcal M_k\mid\mathcal D)
 =\frac{Z_k\,p(\mathcal M_k)}{\sum_j Z_j\,p(\mathcal M_j)}.
 $$
 
-The package evaluates $Z_1$ on a quasi-Monte-Carlo grid. For M2–M4 the
-reference estimator pairs a new base-grid absorber with parameters propagated
-from the preceding stage's posterior. The model probabilities use the models
-with finite log joints. The conditional construction remains experimental. In
-these equations,
+The package evaluates $Z_1$ on a quasi-Monte-Carlo grid. For M2–M4 it
+uses the experimental conditional estimator described in
+{mod}`gp_dla_finder.multi`.
+
+In these equations,
 $p(\boldsymbol\Theta_k\mid\mathcal M_k)$ is the absorber-parameter prior: the
 redshift coordinate spans the allowed search window and the column-density
 coordinate follows the configured PW14-plus-uniform mixture. The separate model
@@ -316,16 +306,19 @@ $$
 evaluated as a quasi-Monte-Carlo average over a fixed, low-discrepancy sample
 grid.
 
+Supply a `spectrum` for the next three blocks. For a runnable example,
+use the imports and spectrum setup from
+{download}`quickstart.py <examples/quickstart.py>` with the model and
+configuration above.
+
 ```python
 from gp_dla_finder import load_sample_grid
-from gp_dla_finder.gp.spectrum import Spectrum, prepare_spectrum
+from gp_dla_finder.gp.spectrum import prepare_spectrum
 from gp_dla_finder.gp.evidence import (
     assemble_model,
     null_log_evidence,
     one_absorber_log_evidence,
 )
-
-spectrum = Spectrum(wavelength=wave, flux=flux, ivar=ivar, z_qso=2.6, mask=mask)
 
 prepared = prepare_spectrum(spectrum, model, config)  # normalise, mask, pad
 assembled = assemble_model(prepared, model, config)  # interpolate + mean flux
@@ -358,17 +351,10 @@ log_prior_null = prior.log_prior_no_absorber(
 
 ### The conditional posterior over $(z_{\rm abs}, \log_{10} N_{\rm HI})$
 
-The evidence is an integral, so the samples that build it also describe the
-posterior over the absorber's parameters. The grid draws its samples from the
-prior $\pi(\theta)$, so the per-sample integrand is $\log L(\theta_i)$ up to a
-constant, and the self-normalized weight
-
-$$
-w_i \;=\; \frac{\exp(\log L_i)}{\sum_j \exp(\log L_j)}
-$$
-
-is $p(z_{\rm abs}, \log_{10} N_{\rm HI} \mid D, M_1)$ evaluated at that sample.
-You can compute it yourself:
+Each point on this prior-sampled grid carries a share of the M1 posterior
+mass. To estimate the probability of a redshift range, sum the weights of
+the points inside it. See {func}`~gp_dla_finder.gp.evidence.one_absorber_log_evidence`
+for the score convention.
 
 ```python
 import numpy as np
@@ -431,14 +417,8 @@ report the effective sample size beside them and read {doc}`caveats` first.
 
 ## Full grid or quick screening
 
-The full-grid mode (`evidence_mode="exact"`) evaluates the configured grid.
-With one absorber, `filter_low_likelihood=True` estimates the M1 evidence on a
-prefix. Its log Bayes factor against M0 is the **screening score**. In the
-multi-absorber adaptive path the same prefix also guides proposals for later
-rungs. The structured output records which rungs produced finite evidences. If a candidate is
-near your detection threshold, or the later analysis depends on the evidence,
-we recommend rerunning the full-grid calculation. The measured differences are
-in {doc}`filter`.
+Use FILTER for rapid screening. Recheck borderline detections on the
+full grid if your analysis depends on the precise evidence. See {doc}`filter`.
 
 ## Running the full workflow
 
@@ -446,7 +426,7 @@ You normally do not need to call each step separately. Pass one spectrum to
 {class}`~gp_dla_finder.finder.Finder` and inspect the `Result`.
 
 :::{note}
-Every snippet in this section is included verbatim from
+The workflow below uses
 {download}`docs/examples/quickstart.py <examples/quickstart.py>`, which the test
 suite executes. What you read here is what runs.
 :::
@@ -487,8 +467,8 @@ detection answer different questions.
 location exists for any spectrum, including one without an absorber:
 
 ```python
-len(result.absorber_candidates) == 1  # the search ran
-result.detected(0.98)  # a DLA was found
+len(result.absorber_candidates) == 1  # True for this M1 search
+result.detected(0.98)  # False for this example
 ```
 
 The first line says that the search ran and found a best grid location. The
@@ -516,21 +496,14 @@ Results go to FITS through the catalog writer:
 :end-before: "[end:catalogue]"
 ```
 
-Every result in one catalog must agree on its run-defining provenance, including
-the preset, model, prior, sample grid, backend, and compatibility profile. The
-file contains one run record, so incompatible results cannot be combined. The
-evidence mode may be mixed; in that case the run is labeled `mixed` and each row
-retains its own mode.
-
-{doc}`catalogue` describes the strict legacy and extended products, including
-the meaning of each column.
+See {doc}`catalogue` for output choices and
+{func}`~gp_dla_finder.finder.results_to_catalogue` for combining results.
 
 ## Running the two-absorber model
 
-The two-absorber model is part of the DESI working pipeline, so the public
-package includes it even though the current statistical estimator remains
-experimental. This deterministic injection shows the complete M0/M1/M2
-workflow. It is a code-path demonstration, not a survey validation set.
+Run {download}`the complete example <examples/two_absorbers.py>` or execute
+the two blocks below in order. They inject a separated pair and compare
+M0, M1 and M2.
 
 ```{literalinclude} examples/two_absorbers.py
 :language: python
@@ -548,21 +521,12 @@ estimator's limitations.
 :end-before: "[end:run]"
 ```
 
-For a clean separated pair, the example normally selects $\mathcal M_2$ and
-returns two candidates. The same calculation is less reliable for close or
-low-signal pairs. An advanced sampler such as RJMCMC or nested sampling is the
-longer-term route if absorber number and absorber parameters need to be inferred
-together.
+This example selects M2 and returns two candidates. See {doc}`caveats`
+before interpreting close or low-signal pairs.
 
 ## What still needs work
 
-The M0/M1 workflow is the statistically supported path. The opt-in M0/M1/M2
-ladder is workable in production and writes the same flat catalogue structure
-used by the DESI pipeline, but its estimator remains statistically experimental.
-It is useful for reference-fidelity work and separated pairs, while close pairs
-and low-signal pairs need broader validation. The experimental full-grid ladder also evaluates M3 and M4. See {doc}`lls` for the instrument model and coverage flags.
-
-The package also does not yet provide validated point estimates or
+The package does not yet provide validated point estimates or
 uncertainties for $(z_{\rm abs}, \log_{10} N_{\rm HI})$, and `run()` still takes
 one spectrum rather than managing a parallel survey workflow. Per-spectrum
 mean-flux fitting is already part of the supported path.

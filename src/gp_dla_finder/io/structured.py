@@ -8,10 +8,10 @@ Its length varies with the run. The JSON product records the model-level
 quantities alongside the individual absorbers:
 
 * every model's log evidence, log prior and posterior;
-* whether each rung was **evaluated at all**, and which was selected;
+* whether each rung produced finite evidence and which was selected;
 * which absorber candidate belongs to which model -- taken from the candidate
   itself, not inferred from its position in the list;
-* the run provenance, unchanged from the FITS run record.
+* the run provenance from the in-memory catalogue.
 
 JSON works here because the structured result is small -- one object per
 spectrum, not per pixel -- and it needs no dependency beyond the standard
@@ -25,9 +25,10 @@ The output is **strict RFC 8259**: every non-finite number is written as
 value cannot silently reintroduce a bare ``NaN`` or ``Infinity`` literal. Any
 JSON parser reads these files, not only Python's.
 
-Read the Finder's posterior beside the evaluation flag and log evidence.
-Its ladder normalises finite log joints and assigns zero weight to a rung
-that produced no finite evidence. For example:
+The Finder sets ``evaluated`` from the finiteness of the log evidence.
+A false flag can mean early stopping skipped this model or that no usable
+samples remained. Both have zero weight in the finite-model normalisation.
+A finite model can also round to zero posterior probability.
 
 .. code-block:: text
 

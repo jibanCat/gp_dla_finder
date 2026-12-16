@@ -260,7 +260,7 @@ def _error_columns(hdu, catalogue, *, legacy=False):
 
 
 def write_legacy_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
-    """Write the strict legacy view: historical columns only, one HDU.
+    """Write a primary HDU and one table with the historical DESI columns.
 
     The DESI-compatible catalogue product. Flat, one row per absorber: a
     spectrum with two selected absorbers contributes two ordinary rows sharing a
@@ -300,8 +300,9 @@ def write_catalogue(path: str | Path, catalogue: Catalogue) -> Path:
 
     The absorber HDU keeps the legacy columns and order, so a reader that only
     knows the historical schema still works on it, and adds the new,
-    unambiguously named evidence fields after them. Three flat tables, and no
-    model-ladder HDU: the ladder is
+    unambiguously named evidence fields after them. The primary HDU is
+    followed by the absorber and spectrum tables and a header-only
+    ``RUNINFO`` extension. To save the model ladder, use
     :func:`gp_dla_finder.io.structured.write_structured_results`.
     """
     fits, Table = _require_astropy()

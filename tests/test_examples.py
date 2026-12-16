@@ -398,10 +398,9 @@ def test_every_packaged_preset_agrees_with_its_own_grid():
 def test_every_finder_the_page_builds_can_actually_be_built():
     """The README once shipped ``Finder(Config.desi_y3())``, which raised.
 
-    Every preset declares ``max_absorbers=4`` and the Finder refuses more than
-    two, so a page that builds a Finder from a bare preset is broken for its
-    reader. This runs each one, and expects a refusal only where the page says
-    to expect one.
+    Named presets request four absorbers by default. A multi-absorber
+    Finder requires the experimental opt-in. Check each documented call
+    against the same construction guard a reader encounters.
     """
     from gp_dla_finder import Config  # noqa: F401  (used by eval)
     from gp_dla_finder.finder import Finder  # noqa: F401  (used by eval)

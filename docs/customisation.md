@@ -48,9 +48,7 @@ point is that the reference validation no longer applies without a new check.
 
 ## The sample budget
 
-The cheapest knob, and the one with the clearest trade-off. The evidence is a
-quasi-Monte-Carlo integral, so more samples means a tighter integral and a finer
-grid of candidate absorber positions.
+Choose a preset to change the grid resolution and runtime together.
 
 ```python
 fast = Config.desi_y3_fast()  # 10,000 samples
@@ -71,10 +69,9 @@ print(available_sample_grids())
 config = Config.desi_y3(num_samples=10_000, sample_grid="pw14_172_225_10000")
 ```
 
-All three packaged grids draw from the same column-density prior. Increasing the
-budget does not change what you are integrating; it only changes the numerical
-resolution of the integral. The figure below shows the three packaged
-histograms lying on top of one another.
+The packaged grids sample the same column-density prior. For M1 a larger
+full grid refines the numerical integration. For M2–M4 the budget also
+enters the model penalty. See {mod}`gp_dla_finder.multi`.
 
 ## The absorber-existence prior
 
@@ -136,6 +133,8 @@ sampled. Because that would put a prior in the run record that the calculation
 never used, the `Finder` **refuses it**:
 
 ```python
+from gp_dla_finder.finder import Finder
+
 Finder(Config.desi_y3(max_absorbers=1, log_nhi_range=(20.3, 22.5)))
 # SampleGridMismatch: the configuration describes a different column-density
 # prior than the sample grid 'pw14_172_225_50000' it would use ...
@@ -166,7 +165,8 @@ To actually change the prior, build a grid. Nothing needs to go inside the
 installed package — the grid lives wherever you put it, and you hand it to the
 `Finder` directly.
 
-The complete example is `docs/examples/custom_grid.py`, and it runs as written.
+Run `python docs/examples/custom_grid.py` from a source checkout. The
+excerpts below use the imports and builder path set up by that script.
 
 ```{literalinclude} examples/custom_grid.py
 :language: python
@@ -178,21 +178,6 @@ The builder writes two files: `<name>.npz` with the sample arrays, and
 `<name>.json` with the provenance — the name, the prior support, the mixture
 weight, the QMC construction and seed, and the array hashes. **Keep them
 together.**
-
-Without the `.json`, the arrays still load and you can inspect them, but the
-grid states nothing about itself — so nothing can be checked against your
-configuration, and `Finder` **refuses to run on it**:
-
-```python
-bare = load_sample_grid(path="grids/extended_nhi_2000.npz")  # sidecar deleted
-bare.usable_for_inference  # False
-Finder(config, grid=bare)
-# SampleGridMismatch: ... cannot be used for inference: it carries no usable
-# provenance, so nothing about it can be checked against the configuration.
-```
-
-This is a hard stop rather than a reduced check. A matching sample count does
-not show that the grid used the prior named by the configuration.
 
 ```{literalinclude} examples/custom_grid.py
 :language: python
@@ -330,23 +315,16 @@ configuration it did not use.
 
 ## How many absorbers to search for
 
-The named presets declare `max_absorbers=4`. `Finder()` defaults to one
-absorber. Fitting two through four absorbers requires the explicit experimental
-opt-in. The full grid is the default. For the adaptive DESI comparison, set
-`filter_low_likelihood=True`, `multi_absorber_convolution="legacy"` and
-`include_lyman_limit=False`. See {doc}`filter` for the complete configuration.
+Choose a search limit and opt in explicitly for multiple absorbers.
 
 ```python
+from gp_dla_finder.finder import Finder
+
 Finder(Config.desi_y3(max_absorbers=1))
 finder = Finder(Config.desi_y3_fast(max_absorbers=4, experimental_multi_absorber=True))
 ```
 
-The default multi-absorber calculation multiplies the intrinsic profiles
-and broadens their product once. `include_lyman_limit` controls the continuum
-opacity. Set `multi_absorber_convolution="legacy"` for historical DESI
-comparisons. See {doc}`lls` for the convolution modes and geometric flags.
-The conditional resampling model needs population calibration for each
-multiplicity and instrument. See {doc}`caveats`.
+See {doc}`lls` for science fits and {doc}`filter` for the historical DESI comparison.
 
 ## Seeds and reproducibility
 
@@ -414,7 +392,7 @@ them what the run is.
 
 * **Training a new GP model.** The package loads trained models; it does not
   train them. That lives in the reference pipeline.
-* **A different absorber prior derived from your own catalog.** The loader takes
-  a packaged prior by name, and adding one is not yet a public API.
+* **Building an absorber prior from your own catalog.** To load an existing
+  table, use {func}`~gp_dla_finder.prior.load_prior` with `path=`.
 * **Tuning the multi-absorber path.** It is experimental and opt-in, and the
   place to read about its limits is {doc}`caveats` rather than a tuning guide.

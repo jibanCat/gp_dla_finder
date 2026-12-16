@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 project = "gp_dla_finder"
 author = "Ming-Feng Ho"
 copyright = "2026, Ming-Feng Ho"  # noqa: A001
@@ -53,10 +56,28 @@ html_theme_options = {
         "alt_text": "GP DLA Finder",
     },
     "github_url": "https://github.com/jibanCat/gp_dla_finder",
+    "announcement": "Source revision unavailable",
     "show_prev_next": True,
-    # Keep the initial documentation simple: no version switcher or banner yet.
     "navbar_end": ["theme-switcher", "navbar-icon-links"],
 }
+
+# A source archive can sit inside an unrelated checkout. Only link our own HEAD.
+_root = Path(__file__).resolve().parents[1]
+if (_root / ".git").exists():
+    try:
+        _commit = subprocess.check_output(
+            ["git", "rev-parse", "--verify", "HEAD"],
+            cwd=_root,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        pass  # Git metadata is optional for offline documentation builds.
+    else:
+        html_theme_options["announcement"] = (
+            f'Documentation built from <a href="{html_theme_options["github_url"]}'
+            f'/tree/{_commit}">{_commit[:12]}</a>'
+        )
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

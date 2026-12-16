@@ -283,6 +283,10 @@ def one_absorber_log_evidence(
     the log of the full grid size from each log likelihood and restores it
     after the log-mean-exp. The clean profile averages unshifted scores.
 
+    On the prior-sampled grid, normalising the likelihoods over the evaluated
+    points gives discrete M1 posterior weights. Each weight represents the
+    probability mass assigned to that sample on the grid.
+
     Parameters
     ----------
     mode

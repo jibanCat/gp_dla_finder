@@ -154,8 +154,8 @@ class Result:
     #: Log evidences from M0 through the configured maximum (up to M4).
     #:
     #: ``None`` when only the null-versus-one comparison ran. Check
-    #: :attr:`ModelLadder.complete` before reading the posteriors: a stopped
-    #: rung is a model that was never measured, not one measured as impossible.
+    #: :attr:`~gp_dla_finder.multi.ModelLadder.complete` before reading the
+    #: posteriors. A missing evidence can mean a skipped or exhausted rung.
     ladder: ModelLadder | None = None
     #: The per-spectrum mean-flux scan, when one ran. ``None`` otherwise.
     #:
@@ -280,12 +280,15 @@ class Result:
         """Attach an exact fit to its FILTER record for the same target and model.
 
         A complete Finder result supplies full-grid candidates, edge counts,
-        posterior fields and provenance. A multi-absorber continuum fit can
-        retain its adaptive screening history when the physical inputs match.
-        The legacy scalar form records final evidence and probabilities without
-        full-grid candidate diagnostics.
-        For continuum fits, pass the exact run's provenance with scalar values
-        so the catalogue records the calibration used by both stages.
+        posterior fields and provenance. Use the same target, quasar redshift,
+        spectrum, numerical assets and physical settings at both stages.
+        Preserve the early-stop setting when disabling FILTER. Multi-absorber
+        searches require this form to retain the full ladder.
+
+        The single-absorber scalar form lacks full-grid candidate diagnostics.
+        For continuum fits it requires the exact run's provenance. Verify the
+        quasar redshift separately when importing scalars, or pass the complete
+        result to have it checked here.
         """
         scalars = (
             log_evidence_null,
@@ -969,15 +972,18 @@ def results_to_catalogue(
 ) -> Catalogue:
     """Turn results into the catalogue model the FITS writers consume.
 
-    ``detection_threshold`` is required and has no default. It decides which
-    completed results contribute an absorber row, so it determines what the
-    catalog contains. This is a policy
-    decision that belongs to the caller, not to a library default. It is recorded
-    in the run record as ``GPDLF_DETECTION_THRESHOLD`` so a consumer can recover
-    the selection that produced the file.
+    Supply ``detection_threshold`` explicitly to select absorber rows. The
+    in-memory run record and structured JSON retain it as
+    ``GPDLF_DETECTION_THRESHOLD`` when run provenance is available. Neither
+    FITS product stores the threshold.
 
-    All results must agree on :data:`RUN_DEFINING_PROVENANCE`; see
-    :func:`_check_run_provenance`.
+    Results with provenance must agree on the run-defining fields, including
+    the configuration digest. All inputs must share the same parameter-error
+    method. The ``mixed`` evidence-mode label applies only after those checks
+    pass. Ordinary FILTER and full-grid configurations have different digests.
+    Keep distinct custom numerical assets in separate catalogues even when
+    their names match.
+
     Supply survey RA and DEC in degrees by TARGETID through ``sky_coordinates``.
     Unspecified coordinates are written as NaN.
     """

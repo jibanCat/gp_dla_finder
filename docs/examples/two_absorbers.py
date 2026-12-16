@@ -4,6 +4,7 @@ The spectrum is generated locally from the package's Voigt model. It is a
 code-path demonstration, not a survey mock and not a performance claim.
 """
 
+# --8<-- [start:spectrum]
 import numpy as np
 
 from gp_dla_finder import Config
@@ -15,7 +16,6 @@ from gp_dla_finder.voigt import (
     multi_absorber_transmission,
 )
 
-# --8<-- [start:spectrum]
 rng = np.random.default_rng(105)
 wave = np.arange(3600.0, 6000.0, 0.8)
 continuum = 1.0 + 0.3 * np.sin(wave / 180.0) + 0.15 * np.cos(wave / 47.0)

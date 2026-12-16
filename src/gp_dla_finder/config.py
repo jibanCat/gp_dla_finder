@@ -151,11 +151,8 @@ class Config:
     #: A multi-absorber search then refines promising redshifts and applies
     #: the configured early-stop rule to the evidence ladder.
     #:
-    #: The package presets use the full grid by default. FILTER is an
-    #: optional approximation. Single-absorber screening changed
-    #: classification in 3 of 15 constructed cases against the adopted 100k
-    #: full-grid reference, so it is not interchangeable with the full-grid
-    #: evidence. See ``docs/filter.md``.
+    #: The package presets use the full grid by default. See
+    #: :attr:`evidence_mode` for the distinction between the two paths.
     filter_low_likelihood: bool = False
     #: Minimum M1 prefix size, capped at the total number of grid points.
     filter_n_initial_floor: int = 5000
@@ -248,7 +245,11 @@ class Config:
 
     @property
     def uses_desi_filter_rms(self) -> bool:
-        """Whether the reference DESI FILTER path supplies its M1 local widths."""
+        """Whether to report historical DESI local M1 widths.
+
+        Requires multi-absorber FILTER, reference arithmetic, the production
+        DESI kernel with legacy broadening, and the continuum disabled.
+        """
         return (
             self.max_absorbers >= 2
             and self.filter_low_likelihood
