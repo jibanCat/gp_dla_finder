@@ -1,0 +1,7 @@
+panel,snr,retained,stable,warned,miss_z,miss_logN,miss_either
+edge,5,4000,8,3,0,0,0
+edge,5,16000,8,0,0,0,0
+edge,5,32000,8,0,0,0,0
+edge-mask,5,4000,8,8,5,2,5
+edge-mask,5,16000,8,6,5,1,5
+edge-mask,5,32000,8,5,3,0,3
