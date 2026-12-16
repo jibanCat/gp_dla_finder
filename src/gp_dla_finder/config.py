@@ -168,7 +168,9 @@ class Config:
     #: Voigt backend name. ``"numpy"`` is the official backend and is always
     #: available; ``"libcerf"`` exists only where the optional compiled extension
     #: was built, and reproduces the Faddeeva implementation behind the deployed
-    #: catalogues. Naming a backend that was not built raises at construction
+    #: catalogues. ``"torch"`` builds the same profiles in batches on the
+    #: likelihood device; it needs the torch extra and ``likelihood_backend=
+    #: "torch"``. Naming a backend that was not built raises at construction
     #: time rather than silently falling back to a different forward model.
     voigt_backend: str = "numpy"
     #: Named line-spread function; see :mod:`gp_dla_finder.voigt`.
@@ -334,6 +336,17 @@ class Config:
             raise ValueError(f"unknown tau_eb_objective {self.tau_eb_objective!r}")
         lsf_kernel(self.lsf_kernel)  # raises on an unknown kernel
         get_backend(self.voigt_backend)  # raises on an unknown/unbuilt backend
+        if self.voigt_backend == "torch":
+            # The torch Voigt backend builds profiles on the likelihood device
+            # for the torch likelihood to score; it has no scalar consumer.
+            if self.likelihood_backend != "torch":
+                raise ValueError(
+                    "voigt_backend='torch' requires likelihood_backend='torch'"
+                )
+            if self.include_lyman_limit:
+                raise ValueError(
+                    "voigt_backend='torch' does not implement include_lyman_limit"
+                )
         compatibility_profile(self.compatibility)  # raises on an unknown profile
         if self.quality_policy is not None:
             quality_policy(self.quality_policy)  # raises on an unknown policy

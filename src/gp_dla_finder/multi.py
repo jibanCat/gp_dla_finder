@@ -545,6 +545,14 @@ def multi_absorber_rungs(
             include_lyman_limit=config.include_lyman_limit,
         )
 
+    # The torch Voigt backend builds each batch of composed profiles on the
+    # likelihood device, from the same grid samples and in the same order.
+    build = None
+    if config.voigt_backend == "torch":
+        from ._torch_voigt import prepare_absorber_profiles
+
+        build = prepare_absorber_profiles(prepared, config, joint=joint)
+
     scores = np.asarray(one_absorber_samples)
     indices = np.arange(n)[None, :]
     log_norm = np.log(n) if config.compatibility_profile.log_norm_round_trip else 0.0
@@ -570,6 +578,9 @@ def multi_absorber_rungs(
                 (component(j) for j in tuples[:, i]), joint_kernel=kernel
             )[prepared.mask_in_window]
 
+        def profiles_at(batch, tuples=indices):
+            return build(zs[tuples[:, batch]], nhis[tuples[:, batch]])
+
         _score_profiles(
             prepared,
             assembled,
@@ -578,6 +589,9 @@ def multi_absorber_rungs(
             profile_at,
             scores,
             log_norm,
+            # Passed only when set: callers and harnesses that wrap the scorer
+            # with the historical seven arguments keep working unchanged.
+            **({} if build is None else {"profiles_at": profiles_at}),
         )
         evidence = combine_log_evidences(
             scores,

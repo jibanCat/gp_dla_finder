@@ -85,6 +85,7 @@ def main(argv=None):
     )
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument("--voigt-backend", choices=("numpy", "torch"), default="numpy")
     parser.add_argument(
         "--diagnostics",
         action="store_true",
@@ -128,7 +129,9 @@ def main(argv=None):
         parser.error("--workers-per-gpu and --diagnostics require the A100 backend")
     if not 1 <= workers <= len(jobs):
         parser.error("use at least one sightline per worker")
-    config = backend_config(cfg, args.backend, args.batch_size)
+    if args.backend == "scalar" and args.voigt_backend != "numpy":
+        parser.error("the scalar backend uses the NumPy Voigt backend")
+    config = backend_config(cfg, args.backend, args.batch_size, args.voigt_backend)
     args.out.mkdir(parents=True, exist_ok=False)
     expected = {}
     for t in targets:
@@ -202,6 +205,7 @@ def main(argv=None):
         "host": platform.platform(),
         "machine": platform.machine(),
         "backend": args.backend,
+        "voigt_backend": args.voigt_backend,
         "provenance": config.likelihood_provenance,
         "node_count": nodes,
         "workers": workers,

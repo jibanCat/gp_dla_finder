@@ -28,7 +28,16 @@ def execute(cmd, log, env):
         )
 
 
-def run_cell(root, name, layout, repeats, env, *, profile=False):
+def voigt_option(voigt):
+    """Extra arguments for a non-default Voigt backend.
+
+    The default adds nothing, so a default run issues exactly the commands of
+    the protocol frozen before the option existed.
+    """
+    return [] if voigt == "numpy" else ["--voigt-backend", voigt]
+
+
+def run_cell(root, name, layout, repeats, env, *, voigt="numpy", profile=False):
     workers, batch = layout
     out = root / name
     cmd = [
@@ -46,6 +55,7 @@ def run_cell(root, name, layout, repeats, env, *, profile=False):
         str(repeats),
         "--out",
         str(out),
+        *voigt_option(voigt),
     ]
     if profile:
         trace = root / f"{name}-cuda"
@@ -129,6 +139,12 @@ def main(argv=None):
         help="Repetitions of eight blind targets per point",
     )
     parser.add_argument("--diagnostic-repeats", type=int, default=4)
+    parser.add_argument(
+        "--voigt-backend",
+        choices=("numpy", "torch"),
+        default="numpy",
+        help="Where absorber profiles are built: host NumPy or the A100 (torch)",
+    )
     args = parser.parse_args(argv)
     if (
         os.environ.get("NERSC_HOST") != "perlmutter"
@@ -168,6 +184,7 @@ def main(argv=None):
         ],
         "torch": str(torch.__version__),
         "cuda": torch.version.cuda,
+        "voigt_backend": args.voigt_backend,
         "nsys": subprocess.check_output(["nsys", "--version"], text=True).strip(),
     }
     grid_path = out / "grid.json"
@@ -215,11 +232,14 @@ def main(argv=None):
                 str(batch),
                 "--out",
                 str(out / name),
+                *voigt_option(args.voigt_backend),
             ],
             out / f"{name}.log",
             env,
         )
 
+    # Forwarded to run_cell only when it is not the default; see voigt_option.
+    voigt = {} if args.voigt_backend == "numpy" else {"voigt": args.voigt_backend}
     layouts = list(product(args.workers_per_gpu, args.batch_sizes))
     cells = {
         (w, b): {"workers_per_gpu": w, "batch_size": b, "trials": []}
@@ -234,7 +254,7 @@ def main(argv=None):
             name = f"trial-{trial}-w{workers}-b{batch}"
             try:
                 cells[layout]["trials"].append(
-                    run_cell(out, name, layout, args.repeats, env)
+                    run_cell(out, name, layout, args.repeats, env, **voigt)
                 )
             except (subprocess.SubprocessError, ValueError, RuntimeError) as exc:
                 failures.append({"trial": name, "error": str(exc)})
@@ -261,7 +281,9 @@ def main(argv=None):
     best = winner["workers_per_gpu"], winner["batch_size"]
     progress["fastest_observed"] = {"workers_per_gpu": best[0], "batch_size": best[1]}
     checkpoint()
-    progress["confirmation"] = run_cell(out, "confirmation", best, args.repeats, env)
+    progress["confirmation"] = run_cell(
+        out, "confirmation", best, args.repeats, env, **voigt
+    )
     checkpoint()
     baseline = (
         min(args.workers_per_gpu),
@@ -276,7 +298,7 @@ def main(argv=None):
         name = f"profile-w{workers}-b{batch}"
         try:
             path = run_cell(
-                out, name, layout, args.diagnostic_repeats, env, profile=True
+                out, name, layout, args.diagnostic_repeats, env, profile=True, **voigt
             )
         except Exception as exc:
             failures.append({"diagnostic": name, "error": str(exc)})

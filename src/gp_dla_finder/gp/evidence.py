@@ -239,8 +239,17 @@ def coarse_scan_size(config: Config) -> int:
     )
 
 
-def _score_profiles(prepared, assembled, config, indices, profile_at, scores, shift):
-    """Fill only the requested positions. The caller owns sampling and normalization."""
+def _score_profiles(
+    prepared, assembled, config, indices, profile_at, scores, shift, *, profiles_at=None
+):
+    """Fill only the requested positions. The caller owns sampling and normalization.
+
+    ``profile_at(i)`` returns the transmission of sample ``i`` on the host.
+    ``profiles_at(batch)``, when given, returns the transmissions of a whole
+    batch of sample indices as a ``(batch, pixels)`` tensor already on the
+    likelihood device (the torch Voigt backend); the torch likelihood then
+    scores it without a host round trip.
+    """
     if config.likelihood_backend == "torch" and len(indices):
         from ._torch_likelihood import prepare_profile_likelihood
 
@@ -250,7 +259,10 @@ def _score_profiles(prepared, assembled, config, indices, profile_at, scores, sh
         size = config.likelihood_batch_size
         for start in range(0, len(indices), size):
             batch = np.asarray(indices[start : start + size], dtype=np.intp)
-            profiles = np.stack([profile_at(i) for i in batch])
+            if profiles_at is None:
+                profiles = np.stack([profile_at(i) for i in batch])
+            else:
+                profiles = profiles_at(batch)
             scores[batch] = score(profiles) - shift
         return
 
@@ -280,7 +292,27 @@ def _score_one_absorber_samples(
     def profile_at(i):
         return _absorber_profile(prepared, config, redshifts[i], grid.nhi_samples[i])
 
-    _score_profiles(prepared, assembled, config, indices, profile_at, scores, shift)
+    if config.voigt_backend != "torch":
+        _score_profiles(prepared, assembled, config, indices, profile_at, scores, shift)
+        return
+
+    from .._torch_voigt import prepare_absorber_profiles
+
+    build = prepare_absorber_profiles(prepared, config)
+
+    def profiles_at(batch):
+        return build(redshifts[batch][None], grid.nhi_samples[batch][None])
+
+    _score_profiles(
+        prepared,
+        assembled,
+        config,
+        indices,
+        profile_at,
+        scores,
+        shift,
+        profiles_at=profiles_at,
+    )
 
 
 def one_absorber_log_evidence(
