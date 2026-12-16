@@ -12,6 +12,8 @@
 # RUN_DIR is a kit/run_mock.py output on CFS. The reference is the CPU production pinned as
 # MOCK_<KEY>_CPU_PROCESSED; REFERENCE_CATALOGUES is where its slice catalogues are when that is not
 # the same directory. Output: $KIT_CPU_OUT_ROOT/<jobid>/ (compare.json, stability.json, score/).
+# MOCK_STABILITY_RUNS, when set, lists more run directories of the same sightlines (other seeds,
+# separated by spaces); they join the stability report and nothing else.
 # The job's exit status is that of the deterministic-rung comparison and of the scoring.
 
 set -uo pipefail
@@ -32,7 +34,9 @@ export PYTHONDONTWRITEBYTECODE=1
 srun python -B "$KIT_ROOT/kit/compare_mock_runs.py" --a "$run" --b "$reference" --b-catalogues "$catalogues" \
     --b-legacy --label "$key against the CPU production" --out "$OUT/compare.json" > "$OUT/compare.log" 2>&1
 rc_compare=$?
-srun python -B "$KIT_ROOT/kit/mock_seed_stability.py" --runs "$run" "$reference" --catalogues "$run" "$catalogues" \
+read -r -a more <<< "${MOCK_STABILITY_RUNS:-}"
+srun python -B "$KIT_ROOT/kit/mock_seed_stability.py" --runs "$run" "${more[@]}" "$reference" \
+    --catalogues "$run" "${more[@]}" "$catalogues" \
     --out "$OUT/stability.json" > "$OUT/stability.log" 2>&1
 rc_stability=$?
 # the scorer needs the pinned DESI stack, which is another Python environment: start it from a clean one
