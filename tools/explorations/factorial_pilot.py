@@ -119,12 +119,12 @@ def metrics(errors, flips, odds):
     }
 
 
-def report(results, csv_path=None):
+def report(results, csv_path=None, *, geometries=GEOMETRIES, arms=ARMS):
     """Pool equally many draws per sightline and retain conditional counts."""
     rows = []
-    for g, geometry in enumerate(GEOMETRIES):
+    for g, geometry in enumerate(geometries):
         odds = results["log_odds"][g]
-        for m, arm in enumerate(ARMS):
+        for m, arm in enumerate(arms):
             errors, flips = results["errors"][g, m], results["flips"][g, m]
             pooled = metrics(errors, flips, odds[:, None])
             print(geometry, arm, *(f"{k}={v:.8g}" for k, v in pooled.items()))

@@ -616,3 +616,44 @@ sum to the absolute exceedance count. The `peak_*` columns describe the
 largest possible individual inverse-inclusion term across the grid, even
 if that pair was never selected. The NPZ additionally records the largest
 selected pair ID per draw under `drawn_peak`.
+
+## Independent holdout protocol
+
+**Locked before generation.** Use the
+[approved holdout](https://github.com/jibanCat/gp_dla_finder/pull/6#issuecomment-7763769169)
+and both eight-block methods from
+[the factorial pilot](https://github.com/jibanCat/gp_dla_finder/commit/21d3ddd80b2ca46d0a722686bf4f678ae3d19ad8).
+Retain all spectra. Never select by exact evidence. Only the two proxy rankings
+differ. Each completes 512 pairs and draws 512 more with the existing H1
+complement, tie break and inclusion correction. Keep the original likelihood,
+uniform admissible-pair prior and count priors. Freeze all 65,536 sets of IDs
+before scoring. No tuning, new cutoffs, adaptation or optional stopping.
+
+The following lists specify every random stream using NumPy's default PCG64.
+Use 32 independent sightlines per cell, indexed by `r` from 0 through 31.
+Within each cell `g`, use `default_rng([6066, g, r])` to draw, in order, a
+uniform redshift gap in the stated interval, a uniform lower redshift from
+3.0 to 3.125 minus the gap and `integers(2)` for the stronger component's
+side (0 lower, 1 higher). The strong log column is 20.65 in every cell.
+These are stratified injections with log columns in dex relative to 1 cm⁻².
+
+| g | Cell | Gap interval | Weak log column |
+|---:|---|---|---:|
+| 0 | Close comparable | 0.013 to 0.023 | 20.55 |
+| 1 | Close unequal | 0.013 to 0.023 | 20.15 |
+| 2 | Separated comparable | 0.045 to 0.080 | 20.55 |
+| 3 | Separated unequal | 0.045 to 0.080 | 20.15 |
+
+Use `[6067, g, r]` for the independent continuum and pixel noise. For the
+256 integration seeds `s` from 0 through 255, use `[6068, g, arm_id, r, s]`
+with 6 for H3-B8 and 9 for H4-B8. Validate the normalized Gaussian score
+independently at pair IDs 0, 9280, 18560 and 27839 on every spectrum.
+
+**Primary gate.** For each method require P90 absolute log-evidence error
+at most 0.25 nat in each of four cells, pooling 32 × 256 draws per cell
+with linear quantile interpolation. Compare means of signed errors, P99,
+absolute exceedances above 0.25 and 1 nat and posterior ordering reversals
+by sightline and cell. Trace every error exceeding 1 nat and every reversal.
+If the methods trade off across cells, retain both for PI review. Only the
+128 spectra provide independent tests of new injections. Report timings
+separately from the exact pair budget.

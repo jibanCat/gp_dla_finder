@@ -208,3 +208,22 @@ def test_factorial_signed_errors_and_strict_thresholds(pilot):
     assert stats["above_plus_1"] == 0
     assert stats["m1_to_m2"] == 2
     assert stats["m2_to_m1"] == 1
+
+
+def test_holdout_uses_the_frozen_eight_block_rules(pilot):
+    import factorial_pilot as fp
+    import holdout_pilot as hp
+
+    _, grid = pilot
+    reference = fp.factorial_designs(grid)
+    blocks, templates = hp.RedshiftBlocks(grid), hp.ProductTemplates(grid)
+    for i, case in enumerate(fp.SPECTRA):
+        arms, timings = hp.build_designs(grid, blocks, templates, i)
+        assert len(timings) == 3
+        for name, arm in zip(hp.ARMS, arms, strict=True):
+            expected = reference[case][name]
+            np.testing.assert_array_equal(arm.rank, expected.rank)
+            np.testing.assert_array_equal(arm.fixed, expected.fixed)
+            np.testing.assert_array_equal(arm.rho, expected.rho)
+            seed = [98, i, hp.STREAMS[name]]
+            np.testing.assert_array_equal(arm.draw(seed), expected.draw(seed))

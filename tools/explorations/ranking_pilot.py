@@ -13,14 +13,16 @@ STREAMS = {"H3-B": 5, "H3-B8": 6, "H4": 7, "H2": 8}
 BATCH = 512
 
 
-def gp_scores(grid):
+def gp_scores(grid, *, fluxes=None):
     """H4 ranks the broadened-template product with the toy GP covariance."""
-    scores = np.empty((len(SPECTRA), grid.left.size))
+    if fluxes is None:
+        fluxes = grid.fluxes
+    scores = np.empty((len(fluxes), grid.left.size))
     for start in range(0, grid.left.size, BATCH):
         batch = slice(start, start + BATCH)
         # Only the proxy multiplies after broadening. This never calls pair_scores.
         profiles = grid.singles[grid.left[batch]] * grid.singles[grid.right[batch]]
-        scores[:, batch] = score_profiles(grid.fluxes, grid.mean, grid.factor, profiles)
+        scores[:, batch] = score_profiles(fluxes, grid.mean, grid.factor, profiles)
     return scores
 
 
