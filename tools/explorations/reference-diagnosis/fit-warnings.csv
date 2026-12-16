@@ -1,0 +1,191 @@
+panel,count,group,snr,retained,fits,warned_fits
+baseline,1,all,1,4000,32,19
+baseline,1,all,2,4000,32,20
+baseline,1,all,5,4000,32,15
+baseline,1,all,10,4000,32,15
+baseline,1,all,20,4000,32,15
+baseline,2,all,1,4000,32,25
+baseline,2,all,2,4000,32,27
+baseline,2,all,5,4000,32,26
+baseline,2,all,10,4000,32,22
+baseline,2,all,20,4000,32,24
+baseline,3,all,1,4000,32,30
+baseline,3,all,2,4000,32,31
+baseline,3,all,5,4000,32,26
+baseline,3,all,10,4000,32,27
+baseline,3,all,20,4000,32,26
+baseline,4,all,1,4000,32,31
+baseline,4,all,2,4000,32,30
+baseline,4,all,5,4000,32,25
+baseline,4,all,10,4000,32,28
+baseline,4,all,20,4000,32,28
+continuation,1,trials 0 and 1,1,4000,2,1
+continuation,1,trials 0 and 1,1,16000,2,0
+continuation,1,trials 0 and 1,1,32000,2,0
+continuation,1,trials 0 and 1,2,4000,2,1
+continuation,1,trials 0 and 1,2,16000,2,0
+continuation,1,trials 0 and 1,2,32000,2,0
+continuation,1,trials 0 and 1,5,4000,2,1
+continuation,1,trials 0 and 1,5,16000,2,0
+continuation,1,trials 0 and 1,5,32000,2,0
+continuation,1,trials 0 and 1,10,4000,2,0
+continuation,1,trials 0 and 1,10,16000,2,0
+continuation,1,trials 0 and 1,10,32000,2,0
+continuation,1,trials 0 and 1,20,4000,2,0
+continuation,1,trials 0 and 1,20,16000,2,0
+continuation,1,trials 0 and 1,20,32000,2,0
+continuation,2,trials 0 and 1,1,4000,2,2
+continuation,2,trials 0 and 1,1,16000,2,1
+continuation,2,trials 0 and 1,1,32000,2,0
+continuation,2,trials 0 and 1,2,4000,2,2
+continuation,2,trials 0 and 1,2,16000,2,1
+continuation,2,trials 0 and 1,2,32000,2,1
+continuation,2,trials 0 and 1,5,4000,2,1
+continuation,2,trials 0 and 1,5,16000,2,1
+continuation,2,trials 0 and 1,5,32000,2,1
+continuation,2,trials 0 and 1,10,4000,2,1
+continuation,2,trials 0 and 1,10,16000,2,1
+continuation,2,trials 0 and 1,10,32000,2,1
+continuation,2,trials 0 and 1,20,4000,2,1
+continuation,2,trials 0 and 1,20,16000,2,1
+continuation,2,trials 0 and 1,20,32000,2,1
+continuation,3,trials 0 and 1,1,4000,2,2
+continuation,3,trials 0 and 1,1,16000,2,1
+continuation,3,trials 0 and 1,1,32000,2,0
+continuation,3,trials 0 and 1,2,4000,2,2
+continuation,3,trials 0 and 1,2,16000,2,1
+continuation,3,trials 0 and 1,2,32000,2,0
+continuation,3,trials 0 and 1,5,4000,2,0
+continuation,3,trials 0 and 1,5,16000,2,0
+continuation,3,trials 0 and 1,5,32000,2,1
+continuation,3,trials 0 and 1,10,4000,2,1
+continuation,3,trials 0 and 1,10,16000,2,1
+continuation,3,trials 0 and 1,10,32000,2,1
+continuation,3,trials 0 and 1,20,4000,2,2
+continuation,3,trials 0 and 1,20,16000,2,2
+continuation,3,trials 0 and 1,20,32000,2,1
+continuation,4,trials 0 and 1,1,4000,2,2
+continuation,4,trials 0 and 1,1,16000,2,0
+continuation,4,trials 0 and 1,1,32000,2,0
+continuation,4,trials 0 and 1,2,4000,2,2
+continuation,4,trials 0 and 1,2,16000,2,1
+continuation,4,trials 0 and 1,2,32000,2,1
+continuation,4,trials 0 and 1,5,4000,2,2
+continuation,4,trials 0 and 1,5,16000,2,2
+continuation,4,trials 0 and 1,5,32000,2,0
+continuation,4,trials 0 and 1,10,4000,2,2
+continuation,4,trials 0 and 1,10,16000,2,2
+continuation,4,trials 0 and 1,10,32000,2,0
+continuation,4,trials 0 and 1,20,4000,2,2
+continuation,4,trials 0 and 1,20,16000,2,1
+continuation,4,trials 0 and 1,20,32000,2,1
+edge,1,Single LLS,5,4000,8,3
+edge,1,Single LLS,5,16000,8,0
+edge,1,Single LLS,5,32000,8,0
+edge,2,DLA redward of LLS,5,4000,2,2
+edge,2,DLA redward of LLS,5,16000,2,2
+edge,2,DLA redward of LLS,5,32000,2,2
+edge,2,LLS is reddest,5,4000,2,0
+edge,2,LLS is reddest,5,16000,2,0
+edge,2,LLS is reddest,5,32000,2,0
+edge,3,DLA redward of LLS,5,4000,2,2
+edge,3,DLA redward of LLS,5,16000,2,1
+edge,3,DLA redward of LLS,5,32000,2,1
+edge,3,LLS is reddest,5,4000,1,1
+edge,3,LLS is reddest,5,16000,1,0
+edge,3,LLS is reddest,5,32000,1,0
+edge,4,DLA redward of LLS,5,4000,3,2
+edge,4,DLA redward of LLS,5,16000,3,2
+edge,4,DLA redward of LLS,5,32000,3,2
+edge,4,LLS is reddest,5,4000,1,1
+edge,4,LLS is reddest,5,16000,1,1
+edge,4,LLS is reddest,5,32000,1,1
+edge-mask,1,Single LLS,5,4000,8,8
+edge-mask,1,Single LLS,5,16000,8,6
+edge-mask,1,Single LLS,5,32000,8,5
+edge-mask,2,DLA redward of LLS,5,4000,2,2
+edge-mask,2,DLA redward of LLS,5,16000,2,2
+edge-mask,2,DLA redward of LLS,5,32000,2,2
+edge-mask,2,LLS is reddest,5,4000,2,2
+edge-mask,2,LLS is reddest,5,16000,2,2
+edge-mask,2,LLS is reddest,5,32000,2,2
+edge-mask,3,DLA redward of LLS,5,4000,2,2
+edge-mask,3,DLA redward of LLS,5,16000,2,1
+edge-mask,3,DLA redward of LLS,5,32000,2,1
+edge-mask,3,LLS is reddest,5,4000,1,0
+edge-mask,3,LLS is reddest,5,16000,1,0
+edge-mask,3,LLS is reddest,5,32000,1,0
+edge-mask,4,DLA redward of LLS,5,4000,3,3
+edge-mask,4,DLA redward of LLS,5,16000,3,2
+edge-mask,4,DLA redward of LLS,5,32000,3,1
+edge-mask,4,LLS is reddest,5,4000,1,1
+edge-mask,4,LLS is reddest,5,16000,1,0
+edge-mask,4,LLS is reddest,5,32000,1,0
+ordered pair,2,DLA then LLS,1,4000,3,3
+ordered pair,2,DLA then LLS,2,4000,3,3
+ordered pair,2,DLA then LLS,5,4000,3,3
+ordered pair,2,DLA then LLS,10,4000,3,3
+ordered pair,2,DLA then LLS,20,4000,3,2
+ordered pair,2,DLA then sub-DLA,1,4000,1,1
+ordered pair,2,DLA then sub-DLA,2,4000,1,0
+ordered pair,2,DLA then sub-DLA,5,4000,1,0
+ordered pair,2,DLA then sub-DLA,10,4000,1,1
+ordered pair,2,DLA then sub-DLA,20,4000,1,0
+ordered pair,2,LLS then DLA,1,4000,2,2
+ordered pair,2,LLS then DLA,2,4000,2,2
+ordered pair,2,LLS then DLA,5,4000,2,2
+ordered pair,2,LLS then DLA,10,4000,2,2
+ordered pair,2,LLS then DLA,20,4000,2,2
+ordered pair,2,LLS then LLS,1,4000,8,5
+ordered pair,2,LLS then LLS,2,4000,8,8
+ordered pair,2,LLS then LLS,5,4000,8,7
+ordered pair,2,LLS then LLS,10,4000,8,6
+ordered pair,2,LLS then LLS,20,4000,8,7
+ordered pair,2,LLS then sub-DLA,1,4000,6,3
+ordered pair,2,LLS then sub-DLA,2,4000,6,4
+ordered pair,2,LLS then sub-DLA,5,4000,6,4
+ordered pair,2,LLS then sub-DLA,10,4000,6,4
+ordered pair,2,LLS then sub-DLA,20,4000,6,5
+ordered pair,2,sub-DLA then DLA,1,4000,2,1
+ordered pair,2,sub-DLA then DLA,2,4000,2,1
+ordered pair,2,sub-DLA then DLA,5,4000,2,2
+ordered pair,2,sub-DLA then DLA,10,4000,2,1
+ordered pair,2,sub-DLA then DLA,20,4000,2,1
+ordered pair,2,sub-DLA then LLS,1,4000,7,7
+ordered pair,2,sub-DLA then LLS,2,4000,7,7
+ordered pair,2,sub-DLA then LLS,5,4000,7,7
+ordered pair,2,sub-DLA then LLS,10,4000,7,5
+ordered pair,2,sub-DLA then LLS,20,4000,7,7
+ordered pair,2,sub-DLA then sub-DLA,1,4000,3,3
+ordered pair,2,sub-DLA then sub-DLA,2,4000,3,2
+ordered pair,2,sub-DLA then sub-DLA,5,4000,3,1
+ordered pair,2,sub-DLA then sub-DLA,10,4000,3,0
+ordered pair,2,sub-DLA then sub-DLA,20,4000,3,0
+stress,1,Pure DLA,5,4000,2,0
+stress,1,Pure LLS,5,4000,2,2
+stress,1,Pure sub-DLA,5,4000,2,0
+stress,2,DLA + LLS,5,4000,4,4
+stress,2,DLA + LLS,5,16000,4,3
+stress,2,DLA + LLS,5,32000,4,3
+stress,2,DLA + sub-DLA,5,4000,4,3
+stress,2,DLA + sub-DLA,5,16000,4,2
+stress,2,DLA + sub-DLA,5,32000,4,2
+stress,2,Pure DLA,5,4000,2,1
+stress,2,Pure DLA,5,16000,2,0
+stress,2,Pure DLA,5,32000,2,0
+stress,2,Pure LLS,5,4000,2,2
+stress,2,Pure LLS,5,16000,2,1
+stress,2,Pure LLS,5,32000,2,2
+stress,2,Pure sub-DLA,5,4000,2,0
+stress,2,Pure sub-DLA,5,16000,2,0
+stress,2,Pure sub-DLA,5,32000,2,0
+stress,3,DLA + LLS,5,4000,6,6
+stress,3,DLA + sub-DLA,5,4000,6,6
+stress,3,Pure DLA,5,4000,2,2
+stress,3,Pure LLS,5,4000,2,2
+stress,3,Pure sub-DLA,5,4000,2,0
+stress,4,DLA + LLS,5,4000,8,8
+stress,4,DLA + sub-DLA,5,4000,8,8
+stress,4,Pure DLA,5,4000,2,2
+stress,4,Pure LLS,5,4000,2,2
+stress,4,Pure sub-DLA,5,4000,2,2
