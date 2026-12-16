@@ -692,8 +692,8 @@ the tolerance were positive. All 12 above 1 nat came from close comparable
 sightlines 10, 14, 16 and 28. The largest selected term came from block
 9 ten times and block 10 twice. On sightline 16, seed 160, pair 21596
 carries 2.674% with 0.6855% inclusion. Its weighted term is 3.901 times the
-exact evidence. The +1.585 nat error still leaves the exact M1 lead of
-1.942 nats intact. The 14 reversals instead occur on comparable 4 and 6
+exact evidence. The +1.58486 nat error reduces the M1 lead from
+1.94146 to 0.35660 nat. The 14 reversals occur on comparable 4 and 6
 and unequal 2 and 11, all close. Three involve a largest term from rank
 15. Even the pooled gate can hide conditional failures. Close comparable
 sightline 2 has H4-B8 P90 of 0.363 nat with 27 exceedances in 256 draws.
