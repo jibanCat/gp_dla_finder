@@ -19,6 +19,12 @@ The numerics live behind :class:`VoigtBackend`. Two backends exist:
 ``numpy``
     :class:`NumpyVoigtBackend`, using ``scipy.special.wofz``. Always present, and
     the official v0.1 backend.
+``torch``
+    :class:`gp_dla_finder._torch_voigt.TorchVoigtBackend`, the same forward model
+    with the Faddeeva function evaluated in torch float64, so that batches of
+    profiles are built on the likelihood device. Present only where the optional
+    ``torch`` extra is installed, registered on first request, and for **speed**:
+    it is an accelerator for the torch likelihood backend.
 ``libcerf``
     :class:`LibcerfVoigtBackend`, a compiled extension using libcerf's Faddeeva
     function. Present only where the optional extension was built. It exists for
@@ -29,7 +35,7 @@ The numerics live behind :class:`VoigtBackend`. Two backends exist:
     NumPy's ``wofz`` ufunc is already a tight C loop).
 
 Backend selection is explicit. Requesting a backend that was not built raises
-an error. A compiled
+an error. A compiled or torch
 backend that disagrees with the NumPy backend beyond
 :data:`BACKEND_AGREEMENT_ATOL` is not registered at all.
 
@@ -832,11 +838,44 @@ def _register_compiled_backends() -> None:
 _register_compiled_backends()
 
 
+def _register_torch_backend() -> None:
+    """Register the torch backend on first request, if torch is installed.
+
+    Importing torch at package import would cost every user seconds and make an
+    optional dependency mandatory, so this runs from :func:`get_backend` instead
+    of at import. The backend passes through :func:`_verify_against_numpy` like a
+    compiled one, and a failure is recorded in :func:`backend_rejections`.
+
+    Raises
+    ------
+    ImportError
+        If torch is not installed. That is "not built", not "built and refused",
+        so it is not recorded as a rejection.
+    """
+    from ._torch_voigt import TorchVoigtBackend
+
+    backend = TorchVoigtBackend()
+    try:
+        measured = _verify_against_numpy(backend)
+    except BackendRejected as exc:
+        _BACKEND_REJECTIONS[backend.name] = str(exc)
+        return
+
+    _BACKENDS[backend.name] = backend
+    _BACKEND_PROVENANCE[backend.name] = {
+        "backend": backend.name,
+        "faddeeva_source": "gp_dla_finder._torch_voigt.faddeeva_real",
+        "compiled": False,
+        **measured,
+    }
+
+
 def available_backends() -> tuple[str, ...]:
     """Names of Voigt backends available in this installation.
 
     Always contains ``"numpy"``. Contains ``"libcerf"`` only where the optional
-    compiled extension was built and passed its agreement check at import.
+    compiled extension was built and passed its agreement check at import, and
+    ``"torch"`` only once it has been requested through :func:`get_backend`.
     """
     return tuple(sorted(_BACKENDS))
 
@@ -860,6 +899,13 @@ def get_backend(name: str = "numpy") -> VoigtBackend:
         compiled backend that is requested but unavailable raises here rather
         than falling back, so a run never silently changes forward model.
     """
+    if name == "torch" and name not in _BACKENDS and name not in _BACKEND_REJECTIONS:
+        try:
+            _register_torch_backend()
+        except ImportError as exc:
+            raise ValueError(
+                f"unknown or unavailable Voigt backend {name!r}: {exc}"
+            ) from exc
     try:
         return _BACKENDS[name]
     except KeyError:

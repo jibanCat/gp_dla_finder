@@ -51,6 +51,17 @@ def install_worker_timers(out):
     voigt.voigt_absorption = evidence.voigt_absorption = timed(
         voigt.voigt_absorption, "voigt"
     )
+    # The torch Voigt backend builds batches on the device instead of calling
+    # voigt_absorption. Its builder carries the same label. On CUDA that is the
+    # host time spent launching kernels; their device time is in the Nsight trace.
+    torch_voigt = import_module("gp_dla_finder._torch_voigt")
+    prepare = torch_voigt.prepare_absorber_profiles
+
+    @wraps(prepare)
+    def prepare_timed(*args, **kwargs):
+        return timed(prepare(*args, **kwargs), "voigt")
+
+    torch_voigt.prepare_absorber_profiles = prepare_timed
     run = timed(Finder.run, "finder")
     path = out / f"worker-{os.getpid()}.json"
 

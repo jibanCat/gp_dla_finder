@@ -102,8 +102,17 @@ def read_spectrum(t):
         )
 
 
-def backend_config(config, backend, batch_size):
+def backend_config(config, backend, batch_size, voigt_backend="numpy"):
+    """The frozen science configuration on one likelihood and Voigt backend.
+
+    ``voigt_backend="torch"`` builds the absorber profiles on the likelihood
+    device. It is compared with the same frozen scalar outputs as every other
+    backend, so the report then bounds the likelihood and the Voigt changes
+    together.
+    """
     if backend == "scalar":
+        if voigt_backend != "numpy":
+            raise ValueError("the scalar backend uses the NumPy Voigt backend")
         return config
     if backend == "a100":
         import torch
@@ -114,11 +123,12 @@ def backend_config(config, backend, batch_size):
         likelihood_backend="torch",
         likelihood_device="cuda" if backend == "a100" else "cpu",
         likelihood_batch_size=batch_size,
+        voigt_backend=voigt_backend,
     )
 
 
-def verify(manifest, config, backend, batch_size, out):
-    cfg = backend_config(config, backend, batch_size)
+def verify(manifest, config, backend, batch_size, out, voigt_backend="numpy"):
+    cfg = backend_config(config, backend, batch_size, voigt_backend)
     finder = Finder(cfg)
     out.mkdir(parents=True, exist_ok=True)
     reports = []
@@ -136,6 +146,7 @@ def verify(manifest, config, backend, batch_size, out):
         "reference": manifest["upstream_commit"],
         "manifest_sha256": sha256(FIXTURE / "manifest.json"),
         "backend": backend,
+        "voigt_backend": voigt_backend,
         "config_digest": cfg.digest,
         "provenance": cfg.likelihood_provenance,
         "host": platform.platform(),
@@ -211,6 +222,7 @@ def main():
         "--backend", choices=("scalar", "torch-cpu", "a100"), required=True
     )
     check.add_argument("--batch-size", type=int, default=128)
+    check.add_argument("--voigt-backend", choices=("numpy", "torch"), default="numpy")
     old = sub.add_parser(
         "regenerate", help="Run the pinned old GP on the same public data"
     )
@@ -222,7 +234,9 @@ def main():
     if args.command == "regenerate":
         passed = regenerate(manifest, cfg, args.out, args.workers)
     else:
-        result = verify(manifest, cfg, args.backend, args.batch_size, args.out)
+        result = verify(
+            manifest, cfg, args.backend, args.batch_size, args.out, args.voigt_backend
+        )
         passed = result["passed"]
     print(f"{args.command}: {'PASS' if passed else 'FAIL'} ({args.out})")
     return 0 if passed else 1
