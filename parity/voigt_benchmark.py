@@ -19,6 +19,13 @@ Not timed: the likelihood, stacking the NumPy profiles and copying them to the
 device (both needed only by the NumPy path), and copying results to the host.
 The report gives seconds per profile, the speedup over NumPy, and the largest
 absolute difference of each torch result from the NumPy profiles.
+
+A single process has the node's shared cache and memory bandwidth to itself,
+which a production node with one worker per core does not allow. To time the
+CPU kernel as production runs it, start as many copies of this command at the
+same moment as there are workers. ``--cpu-absorbers-per-call`` overrides
+``_torch_voigt._CPU_ABSORBERS_PER_CALL`` for that purpose: it is how the
+constant is chosen, not a production setting.
 """
 
 import argparse
@@ -31,6 +38,7 @@ import numpy as np
 import torch
 from parity.public_desi import backend_config, read_manifest, read_spectrum
 
+from gp_dla_finder import _torch_voigt
 from gp_dla_finder._torch_voigt import prepare_absorber_profiles
 from gp_dla_finder.finder import Finder
 from gp_dla_finder.gp import evidence
@@ -62,8 +70,15 @@ def main(argv=None):
     parser.add_argument("--batch-sizes", nargs="+", type=int, default=[256, 1024])
     parser.add_argument("--threads", type=int, default=1, help="torch CPU threads")
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument(
+        "--cpu-absorbers-per-call",
+        type=int,
+        help="override the CPU kernel's absorbers per call for this timing",
+    )
     args = parser.parse_args(argv)
     torch.set_num_threads(args.threads)
+    if args.cpu_absorbers_per_call is not None:
+        _torch_voigt._CPU_ABSORBERS_PER_CALL = args.cpu_absorbers_per_call
     manifest, config = read_manifest()
     targets = [t for t in manifest["targets"] if t["representative"]]
     reference = Finder(config)
@@ -123,6 +138,7 @@ def main(argv=None):
         "machine": platform.processor() or platform.machine(),
         "torch": str(torch.__version__),
         "torch_threads": args.threads,
+        "cpu_absorbers_per_call": _torch_voigt._CPU_ABSORBERS_PER_CALL,
         "cuda_device": torch.cuda.get_device_name() if "cuda" in args.devices else None,
         "dtype": "float64",
         "samples": args.samples,
